@@ -8,12 +8,11 @@ const Footer = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {/* Brand */}
           <div className="space-y-4">
-            <Link to="/" className="inline-flex items-center h-10 overflow-hidden rounded-lg bg-[hsl(220,20%,4%)] hover:opacity-90 transition-opacity">
+            <Link to="/" className="inline-flex items-center overflow-hidden rounded-lg hover:opacity-90 transition-opacity">
               <img 
                 src={tokenProLogo} 
                 alt="TOKEN PRO" 
-                className="h-10 w-auto object-contain object-left"
-                style={{ maxWidth: '180px' }}
+                className="h-10 md:h-12 w-auto object-contain"
               />
             </Link>
             <p className="text-muted-foreground text-sm">
