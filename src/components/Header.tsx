@@ -48,7 +48,7 @@ const Header = () => {
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 pt-[env(safe-area-inset-top)]">
       <div className="container flex h-16 items-center justify-between gap-2 md:gap-4">
         {/* Logo */}
         <Link to="/" className="flex items-center shrink-0 overflow-hidden hover:opacity-90 transition-opacity">
