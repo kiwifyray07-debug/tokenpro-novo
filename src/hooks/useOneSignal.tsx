@@ -18,11 +18,8 @@ export const useOneSignal = () => {
       // Only initialize for admin users
       if (!user || !isAdmin) return;
 
-      const appId = import.meta.env.VITE_ONESIGNAL_APP_ID;
-      if (!appId) {
-        console.warn('VITE_ONESIGNAL_APP_ID not configured');
-        return;
-      }
+      // OneSignal App ID (public key - safe to expose in frontend)
+      const appId = '47b85052-89ee-4791-ba20-583e50fcb77b';
 
       window.OneSignalDeferred = window.OneSignalDeferred || [];
       
