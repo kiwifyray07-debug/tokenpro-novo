@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState, useRef, useEffect } from "react";
+import { ChevronDown } from "lucide-react";
 
 export type OfferSelectOffer = {
   name: string;
@@ -10,11 +11,9 @@ function toNumber(value: unknown): number {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0;
 
   if (typeof value === "string") {
-    // Accept: "2", "2.50", "2,50", "R$ 2,50" and variants.
     const cleaned = value
       .trim()
       .replace(/[^0-9,.-]/g, "")
-      // remove thousands separators when comma is decimal
       .replace(/\.(?=.*\.)/g, "")
       .replace(/,(?=.* ,)/g, ",")
       .replace(/\./g, "")
@@ -27,10 +26,12 @@ function toNumber(value: unknown): number {
   return 0;
 }
 
-const brlNumber = new Intl.NumberFormat("pt-BR", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
+const formatPrice = (value: number): string => {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  }).format(value);
+};
 
 interface OfferSelectProps {
   offers: OfferSelectOffer[];
@@ -44,42 +45,89 @@ const OfferSelect: React.FC<OfferSelectProps> = ({
   offers,
   value,
   onChange,
-  className,
   placeholder = "Escolha um item",
 }) => {
-  const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const raw = e.target.value;
-    if (!raw) return onChange(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-    const idx = Number(raw);
-    onChange(Number.isFinite(idx) ? idx : null);
+  const selectedOffer = value !== null ? offers[value] : null;
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleSelect = (index: number) => {
+    onChange(index);
+    setIsOpen(false);
   };
 
   return (
-    <select
-      aria-label="Selecionar oferta"
-      className={
-        className ??
-        "w-full h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-      }
-      value={value === null ? "" : String(value)}
-      onChange={handleChange}
-    >
-      <option value="" disabled>
-        {placeholder}
-      </option>
+    <div ref={containerRef} className="relative w-full">
+      {/* Trigger Button */}
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full flex items-center justify-between gap-2 px-4 py-3 rounded-lg border border-primary/50 bg-card hover:border-primary transition-colors text-left"
+      >
+        <span className="text-foreground text-sm">
+          {selectedOffer ? selectedOffer.name : placeholder}
+        </span>
+        <ChevronDown
+          className={`w-4 h-4 text-muted-foreground transition-transform ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
 
-      {offers.map((offer, index) => {
-        const price = toNumber(offer?.price);
-        const stock = Math.max(0, Math.floor(toNumber(offer?.stock)));
+      {/* Dropdown */}
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-2 rounded-lg border border-border bg-popover shadow-xl overflow-hidden">
+          {/* Placeholder disabled */}
+          <div className="px-4 py-2.5 text-sm text-muted-foreground border-b border-border bg-muted/30">
+            {placeholder}
+          </div>
 
-        return (
-          <option key={index} value={String(index)}>
-            {offer?.name ?? `Oferta ${index + 1}`} — R$ {brlNumber.format(price)} ({stock} em estoque)
-          </option>
-        );
-      })}
-    </select>
+          {/* Options */}
+          <div className="max-h-64 overflow-y-auto">
+            {offers.map((offer, index) => {
+              const price = toNumber(offer?.price);
+              const stock = Math.max(0, Math.floor(toNumber(offer?.stock)));
+              const isSelected = value === index;
+
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => handleSelect(index)}
+                  className={`w-full flex items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/50 ${
+                    isSelected ? "bg-accent/30" : ""
+                  }`}
+                >
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-sm text-foreground font-medium">
+                      {offer?.name ?? `Oferta ${index + 1}`}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      ( {stock} em estoque )
+                    </span>
+                  </div>
+                  <span className="text-sm font-semibold text-primary whitespace-nowrap">
+                    {formatPrice(price)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 
