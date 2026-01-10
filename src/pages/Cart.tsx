@@ -30,6 +30,8 @@ interface CartLocationState {
   acceptedTerms?: boolean;
 }
 
+const CHECKOUT_DRAFT_KEY = 'checkout_draft_v1';
+
 const Cart = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -72,7 +74,35 @@ const Cart = () => {
       window.history.replaceState({}, document.title);
     }
   }, [locationState]);
-  
+
+  // Load/restore draft checkout fields (name/email/terms) so refresh doesn't wipe them
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(CHECKOUT_DRAFT_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { name?: string; email?: string; acceptTerms?: boolean };
+
+      // Don't override values coming from navigation state
+      if (!locationState?.prefillName) setCustomerName((prev) => prev || (parsed.name ?? ''));
+      if (!locationState?.prefillEmail) setCustomerEmail((prev) => prev || (parsed.email ?? ''));
+      if (locationState?.acceptedTerms === undefined) setAcceptTerms((prev) => prev || !!parsed.acceptTerms);
+    } catch {
+      // ignore
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist draft on every change
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        CHECKOUT_DRAFT_KEY,
+        JSON.stringify({ name: customerName, email: customerEmail, acceptTerms })
+      );
+    } catch {
+      // ignore
+    }
+  }, [customerName, customerEmail, acceptTerms]);
   const validateCoupon = useValidateCoupon();
 
   const formatPrice = (price: number) => {
@@ -217,13 +247,19 @@ const Cart = () => {
   };
 
   // After registering (user becomes available), continue the checkout automatically.
+  // Use a small async boundary to avoid nested-dialog (overlay) glitches.
   useEffect(() => {
     if (!user) return;
     if (!pendingCheckoutAfterRegister) return;
 
     setPendingCheckoutAfterRegister(false);
     setShowRegisterDialog(false);
-    startPixPayment();
+
+    const t = window.setTimeout(() => {
+      startPixPayment();
+    }, 0);
+
+    return () => window.clearTimeout(t);
   }, [user, pendingCheckoutAfterRegister, startPixPayment]);
 
   if (items.length === 0) {
@@ -516,7 +552,8 @@ const Cart = () => {
       open={showRegisterDialog}
       onOpenChange={(open) => {
         setShowRegisterDialog(open);
-        if (!open) setPendingCheckoutAfterRegister(false);
+        // If the user closes the dialog without being logged in, cancel the pending checkout.
+        if (!open && !user) setPendingCheckoutAfterRegister(false);
       }}
       name={customerName}
       email={customerEmail}
