@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Send, MessageSquare, Package, Trash2, MoreVertical, Eraser, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -94,6 +94,7 @@ interface AdminProfile {
 
 const AdminChats = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { isAdmin, isLoading: authLoading, user } = useAuth();
   const { playNotificationSound } = useNotificationSound();
   const { data: conversations, isLoading: conversationsLoading } = useConversations();
@@ -115,6 +116,19 @@ const AdminChats = () => {
   const [showDeleteConversation, setShowDeleteConversation] = useState(false);
   const [deleteConfirmName, setDeleteConfirmName] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Handle deep link from push notification - select conversation from URL param
+  useEffect(() => {
+    const convId = searchParams.get('conv');
+    if (convId && conversations && !conversationsLoading) {
+      const targetConv = conversations.find(c => c.id === convId);
+      if (targetConv && selectedConversation?.id !== convId) {
+        handleSelectConversation(targetConv);
+        // Clear the URL param after selecting
+        setSearchParams({}, { replace: true });
+      }
+    }
+  }, [searchParams, conversations, conversationsLoading]);
 
   // Handle selecting a conversation and marking it as read
   const handleSelectConversation = (conv: ChatConversation) => {
