@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ArrowLeft, Search, User, Mail, Calendar, Package, CreditCard, RefreshCw, Trash2 } from 'lucide-react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ArrowLeft, Search, User, Mail, Calendar, Package, CreditCard, RefreshCw, Trash2, Users } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
@@ -40,13 +41,26 @@ interface PurchaseWithProfile {
   } | null;
 }
 
+interface UserProfile {
+  id: string;
+  user_id: string;
+  full_name: string | null;
+  email: string | null;
+  created_at: string;
+  isAdmin?: boolean;
+}
+
 const AdminPurchases = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, isAdmin, isLoading: authLoading } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
+  const [userSearchTerm, setUserSearchTerm] = useState('');
   const [purchaseToDelete, setPurchaseToDelete] = useState<PurchaseWithProfile | null>(null);
+  const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
+  const [activeTab, setActiveTab] = useState('payments');
 
+  // Fetch purchases
   const { data: purchases, isLoading, refetch } = useQuery({
     queryKey: ['admin-purchases'],
     queryFn: async () => {
@@ -57,7 +71,6 @@ const AdminPurchases = () => {
 
       if (error) throw error;
 
-      // Fetch profiles for each purchase
       const enrichedPurchases = await Promise.all(
         (purchasesData || []).map(async (purchase) => {
           const { data: profile } = await supabase
@@ -78,7 +91,36 @@ const AdminPurchases = () => {
     enabled: isAdmin,
   });
 
-  const deleteMutation = useMutation({
+  // Fetch users
+  const { data: users, isLoading: usersLoading, refetch: refetchUsers } = useQuery({
+    queryKey: ['admin-users'],
+    queryFn: async () => {
+      // Get all profiles
+      const { data: profiles, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      // Get admin user IDs
+      const { data: adminRoles } = await supabase
+        .from('user_roles')
+        .select('user_id')
+        .eq('role', 'admin');
+
+      const adminUserIds = new Set((adminRoles || []).map(r => r.user_id));
+
+      return (profiles || []).map(profile => ({
+        ...profile,
+        isAdmin: adminUserIds.has(profile.user_id),
+      })) as UserProfile[];
+    },
+    enabled: isAdmin,
+  });
+
+  // Delete purchase mutation
+  const deletePurchaseMutation = useMutation({
     mutationFn: async (purchaseId: string) => {
       const { error } = await supabase
         .from('purchases')
@@ -98,13 +140,46 @@ const AdminPurchases = () => {
     },
   });
 
-  const handleDeleteClick = (purchase: PurchaseWithProfile) => {
+  // Delete user mutation
+  const deleteUserMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const { data, error } = await supabase.functions.invoke('delete-user', {
+        body: { userId },
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-purchases'] });
+      toast.success('Usuário removido com sucesso!');
+      setUserToDelete(null);
+    },
+    onError: (error: any) => {
+      console.error('Error deleting user:', error);
+      toast.error(error.message || 'Erro ao remover usuário');
+    },
+  });
+
+  const handleDeletePurchaseClick = (purchase: PurchaseWithProfile) => {
     setPurchaseToDelete(purchase);
   };
 
-  const confirmDelete = () => {
+  const confirmDeletePurchase = () => {
     if (purchaseToDelete) {
-      deleteMutation.mutate(purchaseToDelete.id);
+      deletePurchaseMutation.mutate(purchaseToDelete.id);
+    }
+  };
+
+  const handleDeleteUserClick = (userProfile: UserProfile) => {
+    setUserToDelete(userProfile);
+  };
+
+  const confirmDeleteUser = () => {
+    if (userToDelete) {
+      deleteUserMutation.mutate(userToDelete.user_id);
     }
   };
 
@@ -154,15 +229,25 @@ const AdminPurchases = () => {
     );
   });
 
+  const filteredUsers = users?.filter((userProfile) => {
+    const searchLower = userSearchTerm.toLowerCase();
+    return (
+      userProfile.full_name?.toLowerCase().includes(searchLower) ||
+      userProfile.email?.toLowerCase().includes(searchLower) ||
+      userProfile.user_id.toLowerCase().includes(searchLower)
+    );
+  });
+
   // Calculate stats
   const totalPurchases = purchases?.length || 0;
   const pendingPurchases = purchases?.filter(p => p.payment_status === 'pending').length || 0;
   const approvedPurchases = purchases?.filter(p => p.payment_status === 'approved').length || 0;
   const totalRevenue = purchases?.filter(p => p.payment_status === 'approved').reduce((sum, p) => sum + Number(p.total_price), 0) || 0;
+  const totalUsers = users?.length || 0;
 
   return (
     <>
-      {/* Delete Confirmation Dialog */}
+      {/* Delete Purchase Confirmation Dialog */}
       <AlertDialog open={!!purchaseToDelete} onOpenChange={(open) => !open && setPurchaseToDelete(null)}>
         <AlertDialogContent className="bg-card border-border">
           <AlertDialogHeader>
@@ -186,11 +271,45 @@ const AdminPurchases = () => {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction 
-              onClick={confirmDelete}
+              onClick={confirmDeletePurchase}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteMutation.isPending}
+              disabled={deletePurchaseMutation.isPending}
             >
-              {deleteMutation.isPending ? 'Excluindo...' : 'Excluir'}
+              {deletePurchaseMutation.isPending ? 'Excluindo...' : 'Excluir'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Delete User Confirmation Dialog */}
+      <AlertDialog open={!!userToDelete} onOpenChange={(open) => !open && setUserToDelete(null)}>
+        <AlertDialogContent className="bg-card border-border">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover usuário?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja remover este usuário da plataforma?
+              <br />
+              <span className="font-medium text-foreground">
+                {userToDelete?.full_name || 'Sem nome'}
+              </span>
+              <br />
+              <span className="text-sm">
+                E-mail: {userToDelete?.email || 'Sem email'}
+              </span>
+              <br />
+              <span className="text-destructive font-medium">
+                Isso irá remover o usuário, suas compras e dados permanentemente. Esta ação não pode ser desfeita.
+              </span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={confirmDeleteUser}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteUserMutation.isPending}
+            >
+              {deleteUserMutation.isPending ? 'Removendo...' : 'Remover'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -203,153 +322,285 @@ const AdminPurchases = () => {
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">Pagamentos PIX</h1>
-            <p className="text-muted-foreground">Gerencie todos os pagamentos realizados</p>
+            <h1 className="text-2xl font-bold">Pagamentos e Usuários</h1>
+            <p className="text-muted-foreground">Gerencie pagamentos e usuários da plataforma</p>
           </div>
-          <Button variant="outline" size="icon" className="ml-auto" onClick={() => refetch()}>
+          <Button 
+            variant="outline" 
+            size="icon" 
+            className="ml-auto" 
+            onClick={() => {
+              refetch();
+              refetchUsers();
+            }}
+          >
             <RefreshCw className="h-4 w-4" />
           </Button>
         </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Card className="bg-card border-border">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                <CreditCard className="h-4 w-4" />
-                <span className="text-sm">Total PIX</span>
-              </div>
-              <p className="text-2xl font-bold">{totalPurchases}</p>
-            </CardContent>
-          </Card>
-          <Card className="bg-card border-border">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-2 text-yellow-500 mb-1">
-                <Package className="h-4 w-4" />
-                <span className="text-sm">Pendentes</span>
-              </div>
-              <p className="text-2xl font-bold">{pendingPurchases}</p>
-            </CardContent>
-          </Card>
-          <Card className="bg-card border-border">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-2 text-green-500 mb-1">
-                <Package className="h-4 w-4" />
-                <span className="text-sm">Aprovados</span>
-              </div>
-              <p className="text-2xl font-bold">{approvedPurchases}</p>
-            </CardContent>
-          </Card>
-          <Card className="bg-card border-border">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-2 text-primary mb-1">
-                <CreditCard className="h-4 w-4" />
-                <span className="text-sm">Receita</span>
-              </div>
-              <p className="text-2xl font-bold">{formatPrice(totalRevenue)}</p>
-            </CardContent>
-          </Card>
-        </div>
+        {/* Tabs */}
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+          <TabsList className="bg-secondary">
+            <TabsTrigger value="payments" className="data-[state=active]:bg-card">
+              <CreditCard className="h-4 w-4 mr-2" />
+              Pagamentos
+            </TabsTrigger>
+            <TabsTrigger value="users" className="data-[state=active]:bg-card">
+              <Users className="h-4 w-4 mr-2" />
+              Usuários ({totalUsers})
+            </TabsTrigger>
+          </TabsList>
 
-        {/* Search */}
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Buscar por nome, email ou ID do pagamento..."
-            className="pl-10 bg-secondary"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-
-        {/* Purchases List */}
-        {isLoading ? (
-          <div className="flex items-center justify-center py-8">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-          </div>
-        ) : filteredPurchases?.length === 0 ? (
-          <Card className="bg-card border-border">
-            <CardContent className="p-8 text-center">
-              <p className="text-muted-foreground">Nenhum pagamento encontrado</p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-4">
-            {filteredPurchases?.map((purchase) => (
-              <Card key={purchase.id} className="bg-card border-border hover:border-primary/50 transition-colors">
+          {/* Payments Tab */}
+          <TabsContent value="payments" className="space-y-6">
+            {/* Stats */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <Card className="bg-card border-border">
                 <CardContent className="p-4">
-                  <div className="flex flex-col md:flex-row md:items-center gap-4">
-                    {/* Product Image */}
-                    <div className="flex-shrink-0">
-                      {purchase.product_image ? (
-                        <img
-                          src={purchase.product_image}
-                          alt={purchase.product_name}
-                          className="h-16 w-16 rounded-lg object-cover"
-                        />
-                      ) : (
-                        <div className="h-16 w-16 rounded-lg bg-secondary flex items-center justify-center">
-                          <Package className="h-6 w-6 text-muted-foreground" />
-                        </div>
-                      )}
-                    </div>
+                  <div className="flex items-center gap-2 text-muted-foreground mb-1">
+                    <CreditCard className="h-4 w-4" />
+                    <span className="text-sm">Total PIX</span>
+                  </div>
+                  <p className="text-2xl font-bold">{totalPurchases}</p>
+                </CardContent>
+              </Card>
+              <Card className="bg-card border-border">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-2 text-yellow-500 mb-1">
+                    <Package className="h-4 w-4" />
+                    <span className="text-sm">Pendentes</span>
+                  </div>
+                  <p className="text-2xl font-bold">{pendingPurchases}</p>
+                </CardContent>
+              </Card>
+              <Card className="bg-card border-border">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-2 text-green-500 mb-1">
+                    <Package className="h-4 w-4" />
+                    <span className="text-sm">Aprovados</span>
+                  </div>
+                  <p className="text-2xl font-bold">{approvedPurchases}</p>
+                </CardContent>
+              </Card>
+              <Card className="bg-card border-border">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-2 text-primary mb-1">
+                    <CreditCard className="h-4 w-4" />
+                    <span className="text-sm">Receita</span>
+                  </div>
+                  <p className="text-2xl font-bold">{formatPrice(totalRevenue)}</p>
+                </CardContent>
+              </Card>
+            </div>
 
-                    {/* Info */}
-                    <div className="flex-1 space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h3 className="font-medium line-clamp-1">{purchase.product_name}</h3>
-                          <p className="text-sm text-muted-foreground">
-                            {purchase.quantity}x {formatPrice(Number(purchase.unit_price))}
-                          </p>
+            {/* Search */}
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Buscar por nome, email ou ID do pagamento..."
+                className="pl-10 bg-secondary"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+
+            {/* Purchases List */}
+            {isLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+              </div>
+            ) : filteredPurchases?.length === 0 ? (
+              <Card className="bg-card border-border">
+                <CardContent className="p-8 text-center">
+                  <p className="text-muted-foreground">Nenhum pagamento encontrado</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-4">
+                {filteredPurchases?.map((purchase) => (
+                  <Card key={purchase.id} className="bg-card border-border hover:border-primary/50 transition-colors">
+                    <CardContent className="p-4">
+                      <div className="flex flex-col md:flex-row md:items-center gap-4">
+                        {/* Product Image */}
+                        <div className="flex-shrink-0">
+                          {purchase.product_image ? (
+                            <img
+                              src={purchase.product_image}
+                              alt={purchase.product_name}
+                              className="h-16 w-16 rounded-lg object-cover"
+                            />
+                          ) : (
+                            <div className="h-16 w-16 rounded-lg bg-secondary flex items-center justify-center">
+                              <Package className="h-6 w-6 text-muted-foreground" />
+                            </div>
+                          )}
                         </div>
-                        <div className="text-right flex items-start gap-2">
-                          <div>
-                            <p className="font-bold text-primary">{formatPrice(Number(purchase.total_price))}</p>
-                            {getStatusBadge(purchase.payment_status)}
+
+                        {/* Info */}
+                        <div className="flex-1 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <h3 className="font-medium line-clamp-1">{purchase.product_name}</h3>
+                              <p className="text-sm text-muted-foreground">
+                                {purchase.quantity}x {formatPrice(Number(purchase.unit_price))}
+                              </p>
+                            </div>
+                            <div className="text-right flex items-start gap-2">
+                              <div>
+                                <p className="font-bold text-primary">{formatPrice(Number(purchase.total_price))}</p>
+                                {getStatusBadge(purchase.payment_status)}
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                                onClick={() => handleDeletePurchaseClick(purchase)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </div>
+
+                          {/* Customer Info */}
+                          <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+                            <div className="flex items-center gap-1">
+                              <User className="h-3 w-3" />
+                              <span>{purchase.profile?.full_name || 'Sem nome'}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Mail className="h-3 w-3" />
+                              <span>{purchase.profile?.email || 'Sem email'}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Calendar className="h-3 w-3" />
+                              <span>
+                                {format(new Date(purchase.created_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Payment ID */}
+                          {purchase.payment_id && (
+                            <p className="text-xs text-muted-foreground">
+                              ID Pagamento: <span className="font-mono">{purchase.payment_id}</span>
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          {/* Users Tab */}
+          <TabsContent value="users" className="space-y-6">
+            {/* Stats */}
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              <Card className="bg-card border-border">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-2 text-muted-foreground mb-1">
+                    <Users className="h-4 w-4" />
+                    <span className="text-sm">Total de Usuários</span>
+                  </div>
+                  <p className="text-2xl font-bold">{totalUsers}</p>
+                </CardContent>
+              </Card>
+              <Card className="bg-card border-border">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-2 text-primary mb-1">
+                    <User className="h-4 w-4" />
+                    <span className="text-sm">Administradores</span>
+                  </div>
+                  <p className="text-2xl font-bold">{users?.filter(u => u.isAdmin).length || 0}</p>
+                </CardContent>
+              </Card>
+              <Card className="bg-card border-border">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-2 text-muted-foreground mb-1">
+                    <User className="h-4 w-4" />
+                    <span className="text-sm">Clientes</span>
+                  </div>
+                  <p className="text-2xl font-bold">{users?.filter(u => !u.isAdmin).length || 0}</p>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Search */}
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Buscar por nome ou email..."
+                className="pl-10 bg-secondary"
+                value={userSearchTerm}
+                onChange={(e) => setUserSearchTerm(e.target.value)}
+              />
+            </div>
+
+            {/* Users List */}
+            {usersLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+              </div>
+            ) : filteredUsers?.length === 0 ? (
+              <Card className="bg-card border-border">
+                <CardContent className="p-8 text-center">
+                  <p className="text-muted-foreground">Nenhum usuário encontrado</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-3">
+                {filteredUsers?.map((userProfile) => (
+                  <Card key={userProfile.id} className="bg-card border-border hover:border-primary/50 transition-colors">
+                    <CardContent className="p-4">
+                      <div className="flex items-center gap-4">
+                        {/* Avatar */}
+                        <div className="h-12 w-12 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
+                          <User className="h-6 w-6 text-muted-foreground" />
+                        </div>
+
+                        {/* Info */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-medium truncate">{userProfile.full_name || 'Sem nome'}</h3>
+                            {userProfile.isAdmin && (
+                              <Badge className="bg-primary/20 text-primary border-primary/30">Admin</Badge>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+                            <div className="flex items-center gap-1">
+                              <Mail className="h-3 w-3" />
+                              <span className="truncate">{userProfile.email || 'Sem email'}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Calendar className="h-3 w-3" />
+                              <span>
+                                {format(new Date(userProfile.created_at), "dd/MM/yyyy", { locale: ptBR })}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Actions */}
+                        {!userProfile.isAdmin && userProfile.user_id !== user?.id && (
                           <Button
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                            onClick={() => handleDeleteClick(purchase)}
+                            onClick={() => handleDeleteUserClick(userProfile)}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
-                        </div>
+                        )}
                       </div>
-
-                      {/* Customer Info */}
-                      <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-                        <div className="flex items-center gap-1">
-                          <User className="h-3 w-3" />
-                          <span>{purchase.profile?.full_name || 'Sem nome'}</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Mail className="h-3 w-3" />
-                          <span>{purchase.profile?.email || 'Sem email'}</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Calendar className="h-3 w-3" />
-                          <span>
-                            {format(new Date(purchase.created_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Payment ID */}
-                      {purchase.payment_id && (
-                        <p className="text-xs text-muted-foreground">
-                          ID Pagamento: <span className="font-mono">{purchase.payment_id}</span>
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </main>
     </>
   );
