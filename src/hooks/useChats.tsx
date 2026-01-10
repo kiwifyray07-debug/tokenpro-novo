@@ -38,7 +38,7 @@ export const useConversations = () => {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    const channel = supabase
+    const conversationsChannel = supabase
       .channel('admin-conversations')
       .on(
         'postgres_changes',
@@ -64,8 +64,25 @@ export const useConversations = () => {
       )
       .subscribe();
 
+    // Also listen for profile updates to refresh avatar/name
+    const profilesChannel = supabase
+      .channel('profiles-updates')
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'profiles',
+        },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ['conversations'] });
+        }
+      )
+      .subscribe();
+
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(conversationsChannel);
+      supabase.removeChannel(profilesChannel);
     };
   }, [queryClient]);
 
