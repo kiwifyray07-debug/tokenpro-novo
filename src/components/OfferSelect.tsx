@@ -88,7 +88,7 @@ const OfferSelect: React.FC<OfferSelectProps> = ({
 
       {/* Dropdown */}
       {isOpen && (
-        <div className="absolute z-50 w-full mt-2 rounded-lg border border-border bg-popover shadow-xl overflow-hidden">
+        <div className="absolute z-50 w-full mt-2 rounded-lg border border-border bg-popover shadow-xl overflow-hidden animate-fade-in">
           {/* Placeholder disabled */}
           <div className="px-4 py-2.5 text-sm text-muted-foreground border-b border-border bg-muted/30">
             {placeholder}
