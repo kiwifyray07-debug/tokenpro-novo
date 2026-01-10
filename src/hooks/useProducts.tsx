@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { useAuth } from './useAuth';
 
 export interface ProductOffer {
   name: string;
@@ -30,6 +31,7 @@ export interface ProductDB {
   offers: ProductOffer[] | null;
   auto_chat_message: string | null;
   display_order: number | null;
+  owner_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -61,14 +63,46 @@ const transformProduct = (data: any): ProductDB => ({
   offers: Array.isArray(data.offers) ? data.offers : [],
 });
 
-// Hook para a loja - apenas produtos ativos, ordenados por display_order
+// Hook para buscar produtos de uma loja específica (por owner_id)
+export const useProductsByOwner = (ownerId: string | undefined) => {
+  return useQuery({
+    queryKey: ['products', 'owner', ownerId],
+    queryFn: async () => {
+      if (!ownerId) return [];
+      
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .eq('owner_id', ownerId)
+        .eq('is_active', true)
+        .order('display_order', { ascending: true });
+      
+      if (error) throw error;
+      return (data || []).map(transformProduct);
+    },
+    enabled: !!ownerId,
+  });
+};
+
+// Hook para a loja principal (usa o owner_id da primeira loja)
 export const useProducts = () => {
   return useQuery({
     queryKey: ['products', 'active'],
     queryFn: async () => {
+      // Buscar a loja principal (primeira criada)
+      const { data: store } = await supabase
+        .from('stores')
+        .select('owner_id')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .single();
+
+      if (!store) return [];
+
       const { data, error } = await supabase
         .from('products')
         .select('*')
+        .eq('owner_id', store.owner_id)
         .eq('is_active', true)
         .order('display_order', { ascending: true });
       
@@ -78,19 +112,25 @@ export const useProducts = () => {
   });
 };
 
-// Hook para admin - todos os produtos (ativos e inativos), ordenados por display_order
+// Hook para admin - todos os produtos DO PRÓPRIO ADMIN
 export const useAdminProducts = () => {
+  const { user } = useAuth();
+
   return useQuery({
-    queryKey: ['products', 'all'],
+    queryKey: ['products', 'admin', user?.id],
     queryFn: async () => {
+      if (!user?.id) return [];
+
       const { data, error } = await supabase
         .from('products')
         .select('*')
+        .eq('owner_id', user.id)
         .order('display_order', { ascending: true });
       
       if (error) throw error;
       return (data || []).map(transformProduct);
-    }
+    },
+    enabled: !!user?.id,
   });
 };
 
@@ -114,13 +154,17 @@ export const useProduct = (id: string) => {
 
 export const useCreateProduct = () => {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   
   return useMutation({
     mutationFn: async (product: ProductInput) => {
+      if (!user?.id) throw new Error('Usuário não autenticado');
+
       // Convert offers to JSON-compatible format
       const dbProduct = {
         ...product,
         offers: product.offers ? JSON.parse(JSON.stringify(product.offers)) : [],
+        owner_id: user.id, // Associa ao owner atual
       };
       
       const { data, error } = await supabase

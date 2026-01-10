@@ -131,12 +131,24 @@ const PaymentSuccess = () => {
           return;
         }
 
+        // Buscar o owner_id do produto
+        let ownerId = adminUserId;
+        if (productId) {
+          const { data: product } = await supabase
+            .from('products')
+            .select('owner_id')
+            .eq('id', productId)
+            .single();
+          if (product?.owner_id) ownerId = product.owner_id;
+        }
+
         // Create new conversation
         const { data: newConv, error: convError } = await supabase
           .from('chat_conversations')
           .insert({
             buyer_user_id: user.id,
             product_id: productId || null,
+            owner_id: ownerId,
             status: 'active',
           })
           .select('id')
