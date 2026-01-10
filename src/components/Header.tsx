@@ -1,4 +1,4 @@
-import { Search, ShoppingCart, User, Zap, Settings, LogOut, Package, X } from 'lucide-react';
+import { Search, ShoppingCart, User, Settings, LogOut, Package, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -13,6 +13,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import ProfileSettings from './ProfileSettings';
+import tokenProLogo from '@/assets/token-pro-logo.png';
 
 const Header = () => {
   const { totalItems } = useCart();
@@ -50,13 +51,13 @@ const Header = () => {
     <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container flex h-14 items-center justify-between gap-2 md:gap-4">
         {/* Logo */}
-        <Link to="/" className="flex items-center gap-2 shrink-0">
-          <div className="flex h-8 w-8 md:h-9 md:w-9 items-center justify-center rounded-lg bg-primary">
-            <Zap className="h-4 w-4 md:h-5 md:w-5 text-primary-foreground" />
-          </div>
-          <span className="font-bold text-lg md:text-xl">
-            TOKEN PRO <span className="text-primary">™</span>
-          </span>
+        <Link to="/" className="flex items-center shrink-0 h-10 overflow-hidden rounded-lg bg-[hsl(220,20%,4%)] hover:opacity-90 transition-opacity">
+          <img 
+            src={tokenProLogo} 
+            alt="TOKEN PRO" 
+            className="h-10 w-auto object-contain object-left"
+            style={{ maxWidth: '180px' }}
+          />
         </Link>
 
         {/* Search - Desktop */}

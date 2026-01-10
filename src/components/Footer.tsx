@@ -1,5 +1,5 @@
-import { Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import tokenProLogo from '@/assets/token-pro-logo.png';
 
 const Footer = () => {
   return (
@@ -8,13 +8,13 @@ const Footer = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {/* Brand */}
           <div className="space-y-4">
-            <Link to="/" className="flex items-center gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
-                <Zap className="h-5 w-5 text-primary-foreground" />
-              </div>
-              <span className="font-bold text-xl">
-                TOKEN PRO <span className="text-primary">™</span>
-              </span>
+            <Link to="/" className="inline-flex items-center h-10 overflow-hidden rounded-lg bg-[hsl(220,20%,4%)] hover:opacity-90 transition-opacity">
+              <img 
+                src={tokenProLogo} 
+                alt="TOKEN PRO" 
+                className="h-10 w-auto object-contain object-left"
+                style={{ maxWidth: '180px' }}
+              />
             </Link>
             <p className="text-muted-foreground text-sm">
               Fornecedor de Ferramentas e Materiais Premium
