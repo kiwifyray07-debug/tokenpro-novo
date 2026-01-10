@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, Zap, ArrowLeft, Sparkles } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowLeft, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import tokenProLogo from '@/assets/token-pro-logo.png';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -82,14 +83,12 @@ const Login = () => {
           <div className="backdrop-blur-xl bg-card/80 border border-border/50 rounded-2xl p-8 shadow-2xl shadow-black/20 animate-fade-in">
             {/* Logo */}
             <div className="text-center mb-8">
-              <Link to="/" className="inline-flex items-center gap-3 group">
-                <div className="relative">
-                  <div className="absolute inset-0 bg-primary/50 blur-xl group-hover:blur-2xl transition-all duration-300" />
-                  <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/80 shadow-lg shadow-primary/30">
-                    <Zap className="h-7 w-7 text-primary-foreground" />
-                  </div>
-                </div>
-                <span className="text-xl font-bold">TOKEN PRO</span>
+              <Link to="/" className="inline-block hover:opacity-90 transition-opacity">
+                <img 
+                  src={tokenProLogo} 
+                  alt="TOKEN PRO" 
+                  className="h-14 w-auto mx-auto"
+                />
               </Link>
               <h1 className="text-2xl font-bold mt-6 bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text">
                 Esqueceu a senha?
@@ -167,14 +166,12 @@ const Login = () => {
         <div className="backdrop-blur-xl bg-card/80 border border-border/50 rounded-2xl p-8 shadow-2xl shadow-black/20 animate-fade-in">
           {/* Logo */}
           <div className="text-center mb-8">
-            <Link to="/" className="inline-flex items-center gap-3 group">
-              <div className="relative">
-                <div className="absolute inset-0 bg-primary/50 blur-xl group-hover:blur-2xl transition-all duration-300" />
-                <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/80 shadow-lg shadow-primary/30">
-                  <Zap className="h-7 w-7 text-primary-foreground" />
-                </div>
-              </div>
-              <span className="text-xl font-bold">TOKEN PRO</span>
+            <Link to="/" className="inline-block hover:opacity-90 transition-opacity">
+              <img 
+                src={tokenProLogo} 
+                alt="TOKEN PRO" 
+                className="h-14 w-auto mx-auto"
+              />
             </Link>
             <h1 className="text-2xl font-bold mt-6 bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text">
               Bem-vindo de volta
