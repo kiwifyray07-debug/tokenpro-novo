@@ -71,6 +71,10 @@ export const useOneSignal = () => {
               try {
                 await OneSignal.init({
                   appId: ONESIGNAL_APP_ID,
+                  // Ensure OneSignal uses the app's PWA service worker (single SW per scope)
+                  serviceWorkerPath: '/sw.js',
+                  serviceWorkerUpdaterPath: '/sw.js',
+                  serviceWorkerParam: { scope: '/' },
                   notifyButton: {
                     enable: true,
                     size: 'medium',

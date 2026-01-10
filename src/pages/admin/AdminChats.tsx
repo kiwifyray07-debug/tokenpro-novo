@@ -325,9 +325,9 @@ const AdminChats = () => {
   const showChatView = selectedConversation !== null;
 
   return (
-    <div className="h-screen bg-background flex flex-col overflow-hidden">
+    <div className="h-screen bg-background flex flex-col md:flex-row overflow-hidden">
       {/* Conversations List - Hidden on mobile when chat is open */}
-      <div className={`flex-1 flex flex-col ${showChatView ? 'hidden md:flex' : 'flex'} md:w-80 md:max-w-[320px] md:border-r md:border-border`}>
+      <div className={`w-full flex flex-col ${showChatView ? 'hidden md:flex' : 'flex'} md:w-80 md:max-w-[320px] md:flex-shrink-0 md:border-r md:border-border`}>
         {/* Header */}
         <div className="bg-card border-b border-border px-4 py-3 flex-shrink-0">
           <div className="flex items-center gap-4">
@@ -417,9 +417,9 @@ const AdminChats = () => {
                       
                       {/* Row 2: Product */}
                       {conv.product && (
-                        <div className="flex items-center gap-1 mt-0.5">
+                        <div className="flex items-center gap-1 mt-0.5 min-w-0">
                           <Package className="h-3 w-3 text-primary flex-shrink-0" />
-                          <span className="text-xs text-primary truncate">
+                          <span className="text-xs text-primary truncate flex-1 min-w-0">
                             {conv.product.name}
                           </span>
                         </div>
