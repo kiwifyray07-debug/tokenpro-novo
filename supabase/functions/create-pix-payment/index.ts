@@ -154,6 +154,31 @@ serve(async (req) => {
         }
 
         if (purchase) purchaseIds.push(purchase.id);
+
+        // Send push notification for PIX generated
+        try {
+          const supabaseUrl = Deno.env.get('SUPABASE_URL');
+          await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${supabaseServiceKey}`,
+            },
+            body: JSON.stringify({
+              type: 'pix_generated',
+              ownerId: ownerId,
+              data: {
+                productName: item.name,
+                buyerName: name,
+                buyerEmail: email,
+                amount: item.price * item.quantity,
+              },
+            }),
+          });
+        } catch (pushError) {
+          console.error('Error sending push notification:', pushError);
+          // Don't throw, just log - push is not critical
+        }
       }
     }
 

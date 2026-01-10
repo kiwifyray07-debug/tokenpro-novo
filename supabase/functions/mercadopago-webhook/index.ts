@@ -70,7 +70,7 @@ serve(async (req) => {
             console.log('Updated purchases:', updatedPurchases);
           }
 
-          // If payment is approved, update product sold count
+          // If payment is approved, update product sold count and send push notification
           if (newStatus === 'approved' && updatedPurchases) {
             for (const purchase of updatedPurchases) {
               if (purchase.product_id) {
@@ -91,6 +91,36 @@ serve(async (req) => {
                     })
                     .eq('id', purchase.product_id);
                 }
+              }
+
+              // Get buyer profile for notification
+              const { data: buyerProfile } = await supabase
+                .from('profiles')
+                .select('full_name, email')
+                .eq('user_id', purchase.user_id)
+                .single();
+
+              // Send push notification for purchase completed
+              try {
+                await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${supabaseServiceKey}`,
+                  },
+                  body: JSON.stringify({
+                    type: 'purchase_completed',
+                    ownerId: purchase.owner_id,
+                    data: {
+                      productName: purchase.product_name,
+                      buyerName: buyerProfile?.full_name,
+                      buyerEmail: buyerProfile?.email,
+                      amount: purchase.total_price,
+                    },
+                  }),
+                });
+              } catch (pushError) {
+                console.error('Error sending push notification:', pushError);
               }
             }
           }
