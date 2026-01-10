@@ -5,103 +5,199 @@ declare global {
   interface Window {
     OneSignalDeferred?: ((OneSignal: any) => void)[];
     OneSignal?: any;
+    __tokenProOneSignalInitQueued?: boolean;
+    __tokenProOneSignalInitDone?: boolean;
   }
 }
+
+const ONESIGNAL_APP_ID = '47b85052-89ee-4791-ba20-583e50fcb77b';
+
+const isAlreadyInitializedError = (err: unknown) => {
+  const msg = String((err as any)?.message ?? err ?? '');
+  return msg.toLowerCase().includes('already initialized');
+};
+
+const getBrowserNotificationPermission = () => {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') return 'unsupported';
+  return Notification.permission; // 'default' | 'granted' | 'denied'
+};
+
+const isGranted = (permission: unknown) => permission === true || permission === 'granted';
+
+const withOneSignal = async <T,>(fn: (OneSignal: any) => Promise<T>): Promise<T> => {
+  return new Promise<T>((resolve, reject) => {
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(async (OneSignal: any) => {
+      try {
+        resolve(await fn(OneSignal));
+      } catch (e) {
+        reject(e);
+      }
+    });
+  });
+};
 
 export const useOneSignal = () => {
   const { user, isAdmin } = useAuth();
   const [isInitialized, setIsInitialized] = useState(false);
   const [isSubscribed, setIsSubscribed] = useState(false);
 
+  const syncStatus = async (OneSignal: any) => {
+    try {
+      const permission = await OneSignal?.Notifications?.permission;
+      const granted = isGranted(permission) || getBrowserNotificationPermission() === 'granted';
+
+      // v16: Device-User model
+      const optedIn = OneSignal?.User?.PushSubscription?.optedIn;
+      setIsSubscribed(typeof optedIn === 'boolean' ? optedIn : granted);
+    } catch {
+      setIsSubscribed(getBrowserNotificationPermission() === 'granted');
+    }
+  };
+
   useEffect(() => {
-    const initOneSignal = async () => {
-      // Only initialize for admin users
+    const init = async () => {
       if (!user || !isAdmin) return;
 
-      // OneSignal App ID (public key - safe to expose in frontend)
-      const appId = '47b85052-89ee-4791-ba20-583e50fcb77b';
-
       window.OneSignalDeferred = window.OneSignalDeferred || [];
-      
-      window.OneSignalDeferred.push(async (OneSignal: any) => {
-        try {
-          await OneSignal.init({
-            appId: appId,
-            notifyButton: {
-              enable: true,
-              size: 'medium',
-              position: 'bottom-right',
-              showCredit: false,
-              text: {
-                'tip.state.unsubscribed': 'Receber notificações',
-                'tip.state.subscribed': 'Notificações ativadas',
-                'tip.state.blocked': 'Notificações bloqueadas',
-                'message.prenotify': 'Clique para receber notificações',
-                'message.action.subscribed': 'Obrigado por se inscrever!',
-                'message.action.resubscribed': 'Você está inscrito para notificações',
-                'message.action.unsubscribed': 'Você não receberá mais notificações',
-                'dialog.main.title': 'Gerenciar notificações',
-                'dialog.main.button.subscribe': 'ATIVAR',
-                'dialog.main.button.unsubscribe': 'DESATIVAR',
-                'dialog.blocked.title': 'Desbloquear notificações',
-                'dialog.blocked.message': 'Siga estas instruções para permitir notificações:',
-              },
-            },
-            welcomeNotification: {
-              title: 'Token Pro',
-              message: 'Obrigado por ativar as notificações!',
-            },
-            promptOptions: {
-              slidedown: {
-                prompts: [
-                  {
-                    type: 'push',
-                    autoPrompt: true,
+
+      // Queue init only once (avoids React StrictMode / multiple hook calls)
+      if (!window.__tokenProOneSignalInitQueued) {
+        window.__tokenProOneSignalInitQueued = true;
+
+        window.OneSignalDeferred.push(async (OneSignal: any) => {
+          try {
+            if (!window.__tokenProOneSignalInitDone) {
+              try {
+                await OneSignal.init({
+                  appId: ONESIGNAL_APP_ID,
+                  notifyButton: {
+                    enable: true,
+                    size: 'medium',
+                    position: 'bottom-right',
+                    showCredit: false,
                     text: {
-                      actionMessage: 'Deseja receber notificações de vendas e mensagens?',
-                      acceptButton: 'Permitir',
-                      cancelButton: 'Agora não',
-                    },
-                    delay: {
-                      pageViews: 1,
-                      timeDelay: 5,
+                      'tip.state.unsubscribed': 'Receber notificações',
+                      'tip.state.subscribed': 'Notificações ativadas',
+                      'tip.state.blocked': 'Notificações bloqueadas',
+                      'message.prenotify': 'Clique para receber notificações',
+                      'message.action.subscribed': 'Obrigado por se inscrever!',
+                      'message.action.resubscribed': 'Você está inscrito para notificações',
+                      'message.action.unsubscribed': 'Você não receberá mais notificações',
+                      'dialog.main.title': 'Gerenciar notificações',
+                      'dialog.main.button.subscribe': 'ATIVAR',
+                      'dialog.main.button.unsubscribe': 'DESATIVAR',
+                      'dialog.blocked.title': 'Desbloquear notificações',
+                      'dialog.blocked.message': 'Siga estas instruções para permitir notificações:',
                     },
                   },
-                ],
-              },
-            },
-          });
+                  welcomeNotification: {
+                    title: 'Token Pro',
+                    message: 'Obrigado por ativar as notificações!',
+                  },
+                  promptOptions: {
+                    slidedown: {
+                      prompts: [
+                        {
+                          type: 'push',
+                          autoPrompt: false,
+                          text: {
+                            actionMessage: 'Deseja receber notificações de vendas e mensagens?',
+                            acceptButton: 'Permitir',
+                            cancelButton: 'Agora não',
+                          },
+                        },
+                      ],
+                    },
+                  },
+                });
+              } catch (err) {
+                if (!isAlreadyInitializedError(err)) throw err;
+              }
 
-          setIsInitialized(true);
+              window.__tokenProOneSignalInitDone = true;
+            }
 
-          // Set external user ID for targeting
-          await OneSignal.login(user.id);
+            setIsInitialized(true);
 
-          // Check subscription status
-          const permission = await OneSignal.Notifications.permission;
-          setIsSubscribed(permission);
+            // Attach this browser subscription to the logged-in admin
+            await OneSignal.login(user.id);
 
-          // Listen for subscription changes
-          OneSignal.Notifications.addEventListener('permissionChange', (permission: boolean) => {
-            setIsSubscribed(permission);
-          });
+            await syncStatus(OneSignal);
 
-          console.log('OneSignal initialized for admin:', user.id);
-        } catch (error) {
-          console.error('Error initializing OneSignal:', error);
-        }
-      });
+            // Keep state in sync
+            try {
+              OneSignal?.Notifications?.addEventListener?.('permissionChange', async () => {
+                await syncStatus(OneSignal);
+              });
+            } catch {
+              // ignore
+            }
+
+            try {
+              OneSignal?.User?.PushSubscription?.addEventListener?.('change', async () => {
+                await syncStatus(OneSignal);
+              });
+            } catch {
+              // ignore
+            }
+          } catch (error) {
+            console.error('Error initializing OneSignal:', error);
+          }
+        });
+      } else {
+        // If init was already queued, just make sure we bind external id + refresh status.
+        void withOneSignal(async (OneSignal) => {
+          setIsInitialized(Boolean(window.__tokenProOneSignalInitDone));
+          try {
+            await OneSignal.login(user.id);
+          } catch {
+            // ignore
+          }
+          await syncStatus(OneSignal);
+          return null;
+        });
+      }
     };
 
-    initOneSignal();
-  }, [user, isAdmin]);
+    init();
+  }, [user?.id, isAdmin]);
 
   const requestPermission = async () => {
-    if (!window.OneSignal) return false;
-    
+    if (!user || !isAdmin) return false;
+
+    // Browser-level blocked (can't show prompt again)
+    if (getBrowserNotificationPermission() === 'denied') return false;
+
     try {
-      await window.OneSignal.Slidedown.promptPush();
-      return true;
+      const ok = await withOneSignal(async (OneSignal) => {
+        // Ensure init (safe if already initialized)
+        if (!window.__tokenProOneSignalInitDone) {
+          try {
+            await OneSignal.init({ appId: ONESIGNAL_APP_ID });
+          } catch (err) {
+            if (!isAlreadyInitializedError(err)) throw err;
+          }
+          window.__tokenProOneSignalInitDone = true;
+          setIsInitialized(true);
+        }
+
+        await OneSignal.login(user.id);
+
+        // Shows the slidedown + triggers the native browser prompt when applicable
+        await OneSignal.Slidedown?.promptPush?.();
+
+        // Ensure the subscription is opted-in (fixes "unsubscribed" targeting)
+        await OneSignal?.User?.PushSubscription?.optIn?.();
+
+        await syncStatus(OneSignal);
+        return true;
+      });
+
+      if (!ok) return false;
+
+      // Final authority: browser permission
+      return getBrowserNotificationPermission() === 'granted';
     } catch (error) {
       console.error('Error requesting permission:', error);
       return false;
