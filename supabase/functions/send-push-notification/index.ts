@@ -63,7 +63,7 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     // Send notification to owner using external_user_id
-    const notificationPayload = {
+    const notificationPayload: Record<string, unknown> = {
       app_id: ONESIGNAL_APP_ID,
       include_external_user_ids: [ownerId],
       headings: { en: title, pt: title },
@@ -72,10 +72,10 @@ const handler = async (req: Request): Promise<Response> => {
         type,
         ...data,
       },
-      // Android specific settings
-      android_channel_id: type === "new_message" ? "messages" : "sales",
-      small_icon: "ic_notification",
-      // iOS specific settings
+      // Web push settings
+      chrome_web_icon: "https://1569a4ee-149a-4178-918b-20039670c93a.lovableproject.com/pwa-192x192.png",
+      firefox_icon: "https://1569a4ee-149a-4178-918b-20039670c93a.lovableproject.com/pwa-192x192.png",
+      // iOS specific settings  
       ios_sound: "default",
     };
 
