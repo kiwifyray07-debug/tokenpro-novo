@@ -55,8 +55,12 @@ const ProductDetails = () => {
   }
 
   const formatPrice = (price: number) => {
-    const [integer, decimal] = price.toFixed(2).split('.');
-    return { integer, decimal: decimal };
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(price);
   };
 
   // Check if product has multiple offers
@@ -157,7 +161,7 @@ const ProductDetails = () => {
                   )}
                 </div>
                 <div className="text-xl font-bold whitespace-nowrap">
-                  R$ {priceFormatted.integer}<sup className="text-xs align-top">,{priceFormatted.decimal}</sup>
+                  {priceFormatted}
                 </div>
               </div>
             </div>
@@ -286,7 +290,7 @@ const ProductDetails = () => {
                   <span className="text-primary font-semibold text-sm">-{product.discount_percent}%</span>
                 )}
                 <span className="text-2xl font-bold whitespace-nowrap">
-                  R$ {priceFormatted.integer}<sup className="text-sm align-top">,{priceFormatted.decimal}</sup>
+                  {priceFormatted}
                 </span>
               </div>
 
@@ -304,7 +308,7 @@ const ProductDetails = () => {
                 <div>
                   <div className="text-xs text-muted-foreground">Estoque disponível</div>
                   <div className="text-2xl font-bold whitespace-nowrap">
-                    R$ {priceFormatted.integer}<sup className="text-sm align-top">,{priceFormatted.decimal}</sup>
+                    {priceFormatted}
                   </div>
                   <div className="text-xs text-muted-foreground">{currentStock} Disponível</div>
                 </div>
