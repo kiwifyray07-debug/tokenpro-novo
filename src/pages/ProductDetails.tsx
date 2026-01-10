@@ -400,7 +400,7 @@ const ProductDetails = () => {
         <div className="bg-card border border-border rounded-xl p-6">
           <h2 className="text-base font-semibold mb-4 uppercase tracking-wide">Descrição do Anúncio</h2>
           
-          <div className="prose prose-invert max-w-none whitespace-pre-wrap text-foreground text-sm">
+          <div className="text-foreground text-sm leading-relaxed" style={{ whiteSpace: 'pre-wrap' }}>
             {product.full_description || product.description}
           </div>
           
