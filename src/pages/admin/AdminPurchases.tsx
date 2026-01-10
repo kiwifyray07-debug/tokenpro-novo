@@ -50,6 +50,9 @@ interface UserProfile {
   isAdmin?: boolean;
 }
 
+// Master admin user ID - only this user can manage other users
+const MASTER_ADMIN_ID = '0e55b247-d858-436c-889e-105590aaacf3';
+
 const AdminPurchases = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -60,6 +63,9 @@ const AdminPurchases = () => {
   const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
   const [userToToggleAdmin, setUserToToggleAdmin] = useState<{ user: UserProfile; makeAdmin: boolean } | null>(null);
   const [activeTab, setActiveTab] = useState('payments');
+
+  // Check if current user is the master admin
+  const isMasterAdmin = user?.id === MASTER_ADMIN_ID;
 
   // Fetch purchases
   const { data: purchases, isLoading, refetch } = useQuery({
@@ -92,7 +98,7 @@ const AdminPurchases = () => {
     enabled: isAdmin,
   });
 
-  // Fetch users
+  // Fetch users - only for master admin
   const { data: users, isLoading: usersLoading, refetch: refetchUsers } = useQuery({
     queryKey: ['admin-users'],
     queryFn: async () => {
@@ -117,7 +123,7 @@ const AdminPurchases = () => {
         isAdmin: adminUserIds.has(profile.user_id),
       })) as UserProfile[];
     },
-    enabled: isAdmin,
+    enabled: isAdmin && isMasterAdmin, // Only fetch for master admin
   });
 
   // Delete purchase mutation
@@ -423,8 +429,15 @@ const AdminPurchases = () => {
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">Pagamentos e Usuários</h1>
-            <p className="text-muted-foreground">Gerencie pagamentos e usuários da plataforma</p>
+            <h1 className="text-2xl font-bold">
+              {isMasterAdmin ? 'Pagamentos e Usuários' : 'Pagamentos'}
+            </h1>
+            <p className="text-muted-foreground">
+              {isMasterAdmin 
+                ? 'Gerencie pagamentos e usuários da plataforma' 
+                : 'Gerencie pagamentos da sua loja'
+              }
+            </p>
           </div>
           <Button 
             variant="outline" 
@@ -432,295 +445,310 @@ const AdminPurchases = () => {
             className="ml-auto" 
             onClick={() => {
               refetch();
-              refetchUsers();
+              if (isMasterAdmin) refetchUsers();
             }}
           >
             <RefreshCw className="h-4 w-4" />
           </Button>
         </div>
 
-        {/* Tabs */}
-        <Tabs defaultValue="payments" value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="bg-secondary w-full md:w-auto grid grid-cols-2 md:flex">
-            <TabsTrigger value="payments" className="data-[state=active]:bg-card gap-2">
-              <CreditCard className="h-4 w-4" />
-              <span>Pagamentos</span>
-            </TabsTrigger>
-            <TabsTrigger value="users" className="data-[state=active]:bg-card gap-2">
-              <Users className="h-4 w-4" />
-              <span>Usuários ({totalUsers})</span>
-            </TabsTrigger>
-          </TabsList>
+        {/* Tabs - Only show tabs if master admin */}
+        {isMasterAdmin ? (
+          <Tabs defaultValue="payments" value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+            <TabsList className="bg-secondary w-full md:w-auto grid grid-cols-2 md:flex">
+              <TabsTrigger value="payments" className="data-[state=active]:bg-card gap-2">
+                <CreditCard className="h-4 w-4" />
+                <span>Pagamentos</span>
+              </TabsTrigger>
+              <TabsTrigger value="users" className="data-[state=active]:bg-card gap-2">
+                <Users className="h-4 w-4" />
+                <span>Usuários ({totalUsers})</span>
+              </TabsTrigger>
+            </TabsList>
 
-          {/* Payments Tab */}
-          <TabsContent value="payments" className="space-y-6">
-            {/* Stats */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <Card className="bg-card border-border">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                    <CreditCard className="h-4 w-4" />
-                    <span className="text-sm">Total PIX</span>
-                  </div>
-                  <p className="text-2xl font-bold">{totalPurchases}</p>
-                </CardContent>
-              </Card>
-              <Card className="bg-card border-border">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 text-yellow-500 mb-1">
-                    <Package className="h-4 w-4" />
-                    <span className="text-sm">Pendentes</span>
-                  </div>
-                  <p className="text-2xl font-bold">{pendingPurchases}</p>
-                </CardContent>
-              </Card>
-              <Card className="bg-card border-border">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 text-green-500 mb-1">
-                    <Package className="h-4 w-4" />
-                    <span className="text-sm">Aprovados</span>
-                  </div>
-                  <p className="text-2xl font-bold">{approvedPurchases}</p>
-                </CardContent>
-              </Card>
-              <Card className="bg-card border-border">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 text-primary mb-1">
-                    <CreditCard className="h-4 w-4" />
-                    <span className="text-sm">Receita</span>
-                  </div>
-                  <p className="text-2xl font-bold">{formatPrice(totalRevenue)}</p>
-                </CardContent>
-              </Card>
-            </div>
+            {/* Payments Tab */}
+            <TabsContent value="payments" className="space-y-6">
+              {renderPaymentsContent()}
+            </TabsContent>
 
-            {/* Search */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar por nome, email ou ID do pagamento..."
-                className="pl-10 bg-secondary"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-
-            {/* Purchases List */}
-            {isLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            {/* Users Tab */}
+            <TabsContent value="users" className="space-y-6">
+              {/* Stats */}
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                <Card className="bg-card border-border">
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-2 text-muted-foreground mb-1">
+                      <Users className="h-4 w-4" />
+                      <span className="text-sm">Total de Usuários</span>
+                    </div>
+                    <p className="text-2xl font-bold">{totalUsers}</p>
+                  </CardContent>
+                </Card>
+                <Card className="bg-card border-border">
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-2 text-primary mb-1">
+                      <User className="h-4 w-4" />
+                      <span className="text-sm">Administradores</span>
+                    </div>
+                    <p className="text-2xl font-bold">{users?.filter(u => u.isAdmin).length || 0}</p>
+                  </CardContent>
+                </Card>
+                <Card className="bg-card border-border">
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-2 text-muted-foreground mb-1">
+                      <User className="h-4 w-4" />
+                      <span className="text-sm">Clientes</span>
+                    </div>
+                    <p className="text-2xl font-bold">{users?.filter(u => !u.isAdmin).length || 0}</p>
+                  </CardContent>
+                </Card>
               </div>
-            ) : filteredPurchases?.length === 0 ? (
-              <Card className="bg-card border-border">
-                <CardContent className="p-8 text-center">
-                  <p className="text-muted-foreground">Nenhum pagamento encontrado</p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-4">
-                {filteredPurchases?.map((purchase) => (
-                  <Card key={purchase.id} className="bg-card border-border hover:border-primary/50 transition-colors">
-                    <CardContent className="p-4">
-                      <div className="flex flex-col md:flex-row md:items-center gap-4">
-                        {/* Product Image */}
-                        <div className="flex-shrink-0">
-                          {purchase.product_image ? (
-                            <img
-                              src={purchase.product_image}
-                              alt={purchase.product_name}
-                              className="h-16 w-16 rounded-lg object-cover"
-                            />
-                          ) : (
-                            <div className="h-16 w-16 rounded-lg bg-secondary flex items-center justify-center">
-                              <Package className="h-6 w-6 text-muted-foreground" />
-                            </div>
-                          )}
-                        </div>
 
-                        {/* Info */}
-                        <div className="flex-1 space-y-2">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <h3 className="font-medium line-clamp-1">{purchase.product_name}</h3>
-                              <p className="text-sm text-muted-foreground">
-                                {purchase.quantity}x {formatPrice(Number(purchase.unit_price))}
-                              </p>
+              {/* Search */}
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar por nome ou email..."
+                  className="pl-10 bg-secondary"
+                  value={userSearchTerm}
+                  onChange={(e) => setUserSearchTerm(e.target.value)}
+                />
+              </div>
+
+              {/* Users List */}
+              {usersLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                </div>
+              ) : filteredUsers?.length === 0 ? (
+                <Card className="bg-card border-border">
+                  <CardContent className="p-8 text-center">
+                    <p className="text-muted-foreground">Nenhum usuário encontrado</p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="space-y-3">
+                  {filteredUsers?.map((userProfile) => (
+                    <Card key={userProfile.id} className="bg-card border-border hover:border-primary/50 transition-colors">
+                      <CardContent className="p-4">
+                        <div className="flex items-center gap-4">
+                          {/* Avatar */}
+                          <div className="h-12 w-12 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
+                            <User className="h-6 w-6 text-muted-foreground" />
+                          </div>
+
+                          {/* Info */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <h3 className="font-medium truncate">{userProfile.full_name || 'Sem nome'}</h3>
+                              {userProfile.isAdmin && (
+                                <Badge className="bg-primary/20 text-primary border-primary/30">Admin</Badge>
+                              )}
                             </div>
-                            <div className="text-right flex items-start gap-2">
-                              <div>
-                                <p className="font-bold text-primary">{formatPrice(Number(purchase.total_price))}</p>
-                                {getStatusBadge(purchase.payment_status)}
+                            <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+                              <div className="flex items-center gap-1">
+                                <Mail className="h-3 w-3" />
+                                <span className="truncate">{userProfile.email || 'Sem email'}</span>
                               </div>
+                              <div className="flex items-center gap-1">
+                                <Calendar className="h-3 w-3" />
+                                <span>
+                                  {format(new Date(userProfile.created_at), "dd/MM/yyyy", { locale: ptBR })}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Actions */}
+                          <div className="flex items-center gap-1">
+                            {userProfile.user_id !== user?.id && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className={`h-8 w-8 ${userProfile.isAdmin 
+                                  ? 'text-yellow-500 hover:text-yellow-600 hover:bg-yellow-500/10' 
+                                  : 'text-primary hover:text-primary hover:bg-primary/10'
+                                }`}
+                                onClick={() => handleToggleAdminClick(userProfile)}
+                                title={userProfile.isAdmin ? 'Remover admin' : 'Promover a admin'}
+                              >
+                                {userProfile.isAdmin ? <ShieldOff className="h-4 w-4" /> : <Shield className="h-4 w-4" />}
+                              </Button>
+                            )}
+                            {!userProfile.isAdmin && userProfile.user_id !== user?.id && (
                               <Button
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                                onClick={() => handleDeletePurchaseClick(purchase)}
+                                onClick={() => handleDeleteUserClick(userProfile)}
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
-                            </div>
-                          </div>
-
-                          {/* Customer Info */}
-                          <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-                            <div className="flex items-center gap-1">
-                              <User className="h-3 w-3" />
-                              <span>{purchase.profile?.full_name || 'Sem nome'}</span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <Mail className="h-3 w-3" />
-                              <span>{purchase.profile?.email || 'Sem email'}</span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <Calendar className="h-3 w-3" />
-                              <span>
-                                {format(new Date(purchase.created_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Payment ID */}
-                          {purchase.payment_id && (
-                            <p className="text-xs text-muted-foreground">
-                              ID Pagamento: <span className="font-mono">{purchase.payment_id}</span>
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            )}
-          </TabsContent>
-
-          {/* Users Tab */}
-          <TabsContent value="users" className="space-y-6">
-            {/* Stats */}
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              <Card className="bg-card border-border">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                    <Users className="h-4 w-4" />
-                    <span className="text-sm">Total de Usuários</span>
-                  </div>
-                  <p className="text-2xl font-bold">{totalUsers}</p>
-                </CardContent>
-              </Card>
-              <Card className="bg-card border-border">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 text-primary mb-1">
-                    <User className="h-4 w-4" />
-                    <span className="text-sm">Administradores</span>
-                  </div>
-                  <p className="text-2xl font-bold">{users?.filter(u => u.isAdmin).length || 0}</p>
-                </CardContent>
-              </Card>
-              <Card className="bg-card border-border">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                    <User className="h-4 w-4" />
-                    <span className="text-sm">Clientes</span>
-                  </div>
-                  <p className="text-2xl font-bold">{users?.filter(u => !u.isAdmin).length || 0}</p>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Search */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar por nome ou email..."
-                className="pl-10 bg-secondary"
-                value={userSearchTerm}
-                onChange={(e) => setUserSearchTerm(e.target.value)}
-              />
-            </div>
-
-            {/* Users List */}
-            {usersLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-              </div>
-            ) : filteredUsers?.length === 0 ? (
-              <Card className="bg-card border-border">
-                <CardContent className="p-8 text-center">
-                  <p className="text-muted-foreground">Nenhum usuário encontrado</p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-3">
-                {filteredUsers?.map((userProfile) => (
-                  <Card key={userProfile.id} className="bg-card border-border hover:border-primary/50 transition-colors">
-                    <CardContent className="p-4">
-                      <div className="flex items-center gap-4">
-                        {/* Avatar */}
-                        <div className="h-12 w-12 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
-                          <User className="h-6 w-6 text-muted-foreground" />
-                        </div>
-
-                        {/* Info */}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <h3 className="font-medium truncate">{userProfile.full_name || 'Sem nome'}</h3>
-                            {userProfile.isAdmin && (
-                              <Badge className="bg-primary/20 text-primary border-primary/30">Admin</Badge>
                             )}
                           </div>
-                          <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                            <div className="flex items-center gap-1">
-                              <Mail className="h-3 w-3" />
-                              <span className="truncate">{userProfile.email || 'Sem email'}</span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <Calendar className="h-3 w-3" />
-                              <span>
-                                {format(new Date(userProfile.created_at), "dd/MM/yyyy", { locale: ptBR })}
-                              </span>
-                            </div>
-                          </div>
                         </div>
-
-                        {/* Actions */}
-                        <div className="flex items-center gap-1">
-                          {userProfile.user_id !== user?.id && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className={`h-8 w-8 ${userProfile.isAdmin 
-                                ? 'text-yellow-500 hover:text-yellow-600 hover:bg-yellow-500/10' 
-                                : 'text-primary hover:text-primary hover:bg-primary/10'
-                              }`}
-                              onClick={() => handleToggleAdminClick(userProfile)}
-                              title={userProfile.isAdmin ? 'Remover admin' : 'Promover a admin'}
-                            >
-                              {userProfile.isAdmin ? <ShieldOff className="h-4 w-4" /> : <Shield className="h-4 w-4" />}
-                            </Button>
-                          )}
-                          {!userProfile.isAdmin && userProfile.user_id !== user?.id && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                              onClick={() => handleDeleteUserClick(userProfile)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            )}
-          </TabsContent>
-        </Tabs>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </TabsContent>
+          </Tabs>
+        ) : (
+          // For non-master admins, show only payments without tabs
+          <div className="space-y-6">
+            {renderPaymentsContent()}
+          </div>
+        )}
       </main>
     </>
   );
+
+  function renderPaymentsContent() {
+    return (
+      <>
+        {/* Stats */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <Card className="bg-card border-border">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 text-muted-foreground mb-1">
+                <CreditCard className="h-4 w-4" />
+                <span className="text-sm">Total PIX</span>
+              </div>
+              <p className="text-2xl font-bold">{totalPurchases}</p>
+            </CardContent>
+          </Card>
+          <Card className="bg-card border-border">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 text-yellow-500 mb-1">
+                <Package className="h-4 w-4" />
+                <span className="text-sm">Pendentes</span>
+              </div>
+              <p className="text-2xl font-bold">{pendingPurchases}</p>
+            </CardContent>
+          </Card>
+          <Card className="bg-card border-border">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 text-green-500 mb-1">
+                <Package className="h-4 w-4" />
+                <span className="text-sm">Aprovados</span>
+              </div>
+              <p className="text-2xl font-bold">{approvedPurchases}</p>
+            </CardContent>
+          </Card>
+          <Card className="bg-card border-border">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 text-primary mb-1">
+                <CreditCard className="h-4 w-4" />
+                <span className="text-sm">Receita</span>
+              </div>
+              <p className="text-2xl font-bold">{formatPrice(totalRevenue)}</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Search */}
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Buscar por nome, email ou ID do pagamento..."
+            className="pl-10 bg-secondary"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+
+        {/* Purchases List */}
+        {isLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+          </div>
+        ) : filteredPurchases?.length === 0 ? (
+          <Card className="bg-card border-border">
+            <CardContent className="p-8 text-center">
+              <p className="text-muted-foreground">Nenhum pagamento encontrado</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-4">
+            {filteredPurchases?.map((purchase) => (
+              <Card key={purchase.id} className="bg-card border-border hover:border-primary/50 transition-colors">
+                <CardContent className="p-4">
+                  <div className="flex flex-col md:flex-row md:items-center gap-4">
+                    {/* Product Image */}
+                    <div className="flex-shrink-0">
+                      {purchase.product_image ? (
+                        <img
+                          src={purchase.product_image}
+                          alt={purchase.product_name}
+                          className="h-16 w-16 rounded-lg object-cover"
+                        />
+                      ) : (
+                        <div className="h-16 w-16 rounded-lg bg-secondary flex items-center justify-center">
+                          <Package className="h-6 w-6 text-muted-foreground" />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Info */}
+                    <div className="flex-1 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-medium line-clamp-1">{purchase.product_name}</h3>
+                          <p className="text-sm text-muted-foreground">
+                            {purchase.quantity}x {formatPrice(Number(purchase.unit_price))}
+                          </p>
+                        </div>
+                        <div className="text-right flex items-start gap-2">
+                          <div>
+                            <p className="font-bold text-primary">{formatPrice(Number(purchase.total_price))}</p>
+                            {getStatusBadge(purchase.payment_status)}
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                            onClick={() => handleDeletePurchaseClick(purchase)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+
+                      {/* Customer Info */}
+                      <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+                        <div className="flex items-center gap-1">
+                          <User className="h-3 w-3" />
+                          <span>{purchase.profile?.full_name || 'Sem nome'}</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Mail className="h-3 w-3" />
+                          <span>{purchase.profile?.email || 'Sem email'}</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Calendar className="h-3 w-3" />
+                          <span>
+                            {format(new Date(purchase.created_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Payment ID */}
+                      {purchase.payment_id && (
+                        <p className="text-xs text-muted-foreground">
+                          ID Pagamento: <span className="font-mono">{purchase.payment_id}</span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  }
 };
 
 export default AdminPurchases;
