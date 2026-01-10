@@ -349,7 +349,7 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
       setNewMessage('');
 
       // Send push notification to owner
-      if (adminProfile?.user_id) {
+      if (adminProfile?.user_id && conversationId) {
         try {
           const senderName = userProfile?.full_name || user.email?.split('@')[0] || 'Cliente';
           const response = await supabase.functions.invoke('send-push-notification', {
@@ -360,6 +360,7 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
                 buyerName: senderName,
                 buyerEmail: user.email,
                 productName: productName,
+                conversationId: conversationId,
               },
             },
           });

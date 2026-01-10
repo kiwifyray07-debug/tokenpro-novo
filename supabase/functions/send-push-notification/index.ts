@@ -14,6 +14,8 @@ interface PushNotificationRequest {
     buyerEmail?: string;
     amount?: number;
     message?: string;
+    conversationId?: string;
+    purchaseId?: string;
   };
 }
 
@@ -23,6 +25,9 @@ const formatCurrency = (value: number): string => {
     currency: 'BRL',
   });
 };
+
+// Base URL for deep links (PWA origin)
+const APP_BASE_URL = "https://1569a4ee-149a-4178-918b-20039670c93a.lovableproject.com";
 
 const handler = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
@@ -43,20 +48,29 @@ const handler = async (req: Request): Promise<Response> => {
 
     let title = "Token Pro";
     let message = "";
+    let deepLinkUrl = `${APP_BASE_URL}/admin`;
 
     switch (type) {
       case "pix_generated":
         title = "PIX gerado - Pendente";
         message = `Valor: ${formatCurrency(data.amount || 0)}`;
+        deepLinkUrl = `${APP_BASE_URL}/admin/purchases`;
         break;
       case "purchase_completed":
         title = "Venda aprovada - Pix";
         message = `Sua comissão: ${formatCurrency(data.amount || 0)}`;
+        deepLinkUrl = data.purchaseId 
+          ? `${APP_BASE_URL}/admin/purchases?highlight=${data.purchaseId}`
+          : `${APP_BASE_URL}/admin/purchases`;
         break;
       case "new_message":
         const senderName = data.buyerName || data.buyerEmail?.split('@')[0] || "Cliente";
         title = "Token Pro";
         message = `${senderName} te mandou uma nova mensagem`;
+        // Deep link directly to the chat conversation
+        deepLinkUrl = data.conversationId 
+          ? `${APP_BASE_URL}/admin/chats?conv=${data.conversationId}`
+          : `${APP_BASE_URL}/admin/chats`;
         break;
       default:
         throw new Error("Invalid notification type");
@@ -70,11 +84,15 @@ const handler = async (req: Request): Promise<Response> => {
       contents: { en: message, pt: message },
       data: {
         type,
+        deepLinkUrl,
         ...data,
       },
+      // Deep link URL - opens the PWA/website to specific page
+      url: deepLinkUrl,
+      web_url: deepLinkUrl,
       // Web push settings
-      chrome_web_icon: "https://1569a4ee-149a-4178-918b-20039670c93a.lovableproject.com/pwa-192x192.png",
-      firefox_icon: "https://1569a4ee-149a-4178-918b-20039670c93a.lovableproject.com/pwa-192x192.png",
+      chrome_web_icon: `${APP_BASE_URL}/pwa-192x192.png`,
+      firefox_icon: `${APP_BASE_URL}/pwa-192x192.png`,
       // iOS specific settings  
       ios_sound: "default",
     };
