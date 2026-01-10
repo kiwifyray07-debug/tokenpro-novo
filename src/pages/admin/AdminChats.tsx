@@ -443,7 +443,7 @@ const AdminChats = () => {
         {selectedConversation ? (
           <>
             {/* Chat Header */}
-            <div className="bg-card border-b border-border px-3 py-2 flex-shrink-0">
+            <div className="bg-card border-b border-border px-3 py-2 flex-shrink-0 pt-[env(safe-area-inset-top)]">
               <div className="flex items-center gap-3">
                 {/* Back button - Always visible, goes back to list on mobile */}
                 <Button
