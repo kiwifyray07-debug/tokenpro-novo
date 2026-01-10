@@ -38,6 +38,11 @@ const App = () => (
               {/* Admin Chats - Full screen layout without Header/Footer */}
               <Route path="/admin/chats" element={<AdminChats />} />
               
+              {/* Auth pages - Without Header/Footer */}
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
+              
               {/* All other routes with Header/Footer */}
               <Route path="*" element={
                 <div className="min-h-screen flex flex-col">
@@ -47,9 +52,6 @@ const App = () => (
                       <Route path="/" element={<Index />} />
                       <Route path="/product/:id" element={<ProductDetails />} />
                       <Route path="/cart" element={<Cart />} />
-                      <Route path="/login" element={<Login />} />
-                      <Route path="/register" element={<Register />} />
-                      <Route path="/reset-password" element={<ResetPassword />} />
                       <Route path="/my-purchases" element={<MyPurchases />} />
                       <Route path="/purchase/:id" element={<PurchaseDetails />} />
                       <Route path="/payment-success" element={<PaymentSuccess />} />

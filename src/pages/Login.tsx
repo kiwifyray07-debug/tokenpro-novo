@@ -70,7 +70,7 @@ const Login = () => {
 
   if (isForgotPassword) {
     return (
-      <main className="min-h-[80vh] flex items-center justify-center px-4">
+      <main className="min-h-screen flex items-center justify-center px-4 bg-background">
         <Card className="w-full max-w-md bg-card border-border animate-fade-in">
           <CardContent className="p-8">
             {/* Logo */}
@@ -132,7 +132,7 @@ const Login = () => {
   }
 
   return (
-    <main className="min-h-[80vh] flex items-center justify-center px-4">
+    <main className="min-h-screen flex items-center justify-center px-4 bg-background">
       <Card className="w-full max-w-md bg-card border-border animate-fade-in">
         <CardContent className="p-8">
           {/* Logo */}
