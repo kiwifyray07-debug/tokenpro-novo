@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -125,6 +125,31 @@ const AdminPurchases = () => {
     },
     enabled: isAdmin && isMasterAdmin, // Only fetch for master admin
   });
+
+  // Realtime subscription for profiles (new user registrations)
+  useEffect(() => {
+    if (!isMasterAdmin) return;
+
+    const channel = supabase
+      .channel('profiles-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'profiles',
+        },
+        () => {
+          // Refetch users when any profile changes (new user, update, delete)
+          queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [isMasterAdmin, queryClient]);
 
   // Delete purchase mutation
   const deletePurchaseMutation = useMutation({
