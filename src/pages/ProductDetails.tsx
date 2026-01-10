@@ -1,21 +1,15 @@
 import { useParams, useNavigate } from 'react-router-dom';
-import { ShoppingCart, Zap, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
+import { ShoppingCart, Zap, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useProduct, useProducts, ProductOffer } from '@/hooks/useProducts';
+import { useProduct, useProducts } from '@/hooks/useProducts';
 import { useCart } from '@/contexts/CartContext';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import ProductCard from '@/components/ProductCard';
 import PixLogo from '@/components/PixLogo';
 import ProductReviews from '@/components/ProductReviews';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import OfferSelect from '@/components/OfferSelect';
 
 const ProductDetails = () => {
   const { id } = useParams();
@@ -179,29 +173,11 @@ const ProductDetails = () => {
 
             {/* Offer Selector or Quantity */}
             {hasMultipleOffers ? (
-              <Select
-                value={selectedOfferIndex !== null ? selectedOfferIndex.toString() : undefined}
-                onValueChange={(value) => setSelectedOfferIndex(parseInt(value))}
-              >
-                <SelectTrigger className="w-full bg-background border-border h-10">
-                  <SelectValue placeholder="Escolha um item" />
-                </SelectTrigger>
-                <SelectContent className="bg-card border-border" position="popper" sideOffset={4}>
-                  {offers.map((offer, index) => (
-                    <SelectItem key={index} value={index.toString()} className="cursor-pointer">
-                      <div className="flex items-center justify-between w-full gap-2">
-                        <div className="flex flex-col min-w-0 flex-1">
-                          <span className="font-medium truncate text-sm">{offer.name}</span>
-                          <span className="text-xs text-muted-foreground">({Number((offer as any)?.stock ?? 0)} em estoque)</span>
-                        </div>
-                        <span className="text-primary font-bold whitespace-nowrap text-sm">
-                          R$ {Number((offer as any)?.price ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                        </span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <OfferSelect
+                offers={offers}
+                value={selectedOfferIndex}
+                onChange={setSelectedOfferIndex}
+              />
             ) : (
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground">Quantidade:</span>
@@ -315,29 +291,11 @@ const ProductDetails = () => {
 
                 {/* Offer Selector - Show when multiple offers */}
                 {hasMultipleOffers ? (
-                  <Select
-                    value={selectedOfferIndex !== null ? selectedOfferIndex.toString() : undefined}
-                    onValueChange={(value) => setSelectedOfferIndex(parseInt(value))}
-                  >
-                    <SelectTrigger className="w-full bg-background border-border text-left">
-                      <SelectValue placeholder="Escolha um item" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-card border-border" position="popper" sideOffset={4}>
-                      {offers.map((offer, index) => (
-                        <SelectItem key={index} value={index.toString()} className="cursor-pointer">
-                          <div className="flex flex-col w-full">
-                            <span className="font-medium text-sm truncate max-w-[180px]">{offer.name}</span>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs text-muted-foreground">({Number((offer as any)?.stock ?? 0)} em estoque)</span>
-                              <span className="text-primary font-bold text-sm">
-                                R$ {Number((offer as any)?.price ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                              </span>
-                            </div>
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <OfferSelect
+                    offers={offers}
+                    value={selectedOfferIndex}
+                    onChange={setSelectedOfferIndex}
+                  />
                 ) : (
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground">Quantidade:</span>
