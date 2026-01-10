@@ -49,14 +49,13 @@ const Header = () => {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container flex h-14 items-center justify-between gap-2 md:gap-4">
+      <div className="container flex h-16 items-center justify-between gap-2 md:gap-4">
         {/* Logo */}
-        <Link to="/" className="flex items-center shrink-0 h-10 overflow-hidden rounded-lg bg-[hsl(220,20%,4%)] hover:opacity-90 transition-opacity">
+        <Link to="/" className="flex items-center shrink-0 overflow-hidden hover:opacity-90 transition-opacity">
           <img 
             src={tokenProLogo} 
             alt="TOKEN PRO" 
-            className="h-10 w-auto object-contain object-left"
-            style={{ maxWidth: '180px' }}
+            className="h-8 md:h-10 w-auto object-contain"
           />
         </Link>
 
