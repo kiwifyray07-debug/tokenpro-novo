@@ -1,5 +1,4 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -18,6 +17,13 @@ interface PushNotificationRequest {
   };
 }
 
+const formatCurrency = (value: number): string => {
+  return value.toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
+};
+
 const handler = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -35,21 +41,22 @@ const handler = async (req: Request): Promise<Response> => {
 
     console.log("Sending push notification:", { type, ownerId, data });
 
-    let title = "";
+    let title = "Token Pro";
     let message = "";
 
     switch (type) {
       case "pix_generated":
-        title = "💰 Novo PIX Gerado!";
-        message = `${data.buyerName || data.buyerEmail || "Um cliente"} gerou um PIX de R$ ${data.amount?.toFixed(2)} para ${data.productName}`;
+        title = "PIX gerado - Pendente";
+        message = `Valor: ${formatCurrency(data.amount || 0)}`;
         break;
       case "purchase_completed":
-        title = "🎉 Nova Venda Confirmada!";
-        message = `${data.buyerName || data.buyerEmail || "Um cliente"} comprou ${data.productName} por R$ ${data.amount?.toFixed(2)}`;
+        title = "Venda aprovada - Pix";
+        message = `Sua comissão: ${formatCurrency(data.amount || 0)}`;
         break;
       case "new_message":
-        title = "💬 Nova Mensagem!";
-        message = data.message || "Você recebeu uma nova mensagem de um cliente";
+        const senderName = data.buyerName || data.buyerEmail?.split('@')[0] || "Cliente";
+        title = "Token Pro";
+        message = `${senderName} te mandou uma nova mensagem`;
         break;
       default:
         throw new Error("Invalid notification type");
@@ -59,12 +66,17 @@ const handler = async (req: Request): Promise<Response> => {
     const notificationPayload = {
       app_id: ONESIGNAL_APP_ID,
       include_external_user_ids: [ownerId],
-      headings: { en: title },
-      contents: { en: message },
+      headings: { en: title, pt: title },
+      contents: { en: message, pt: message },
       data: {
         type,
         ...data,
       },
+      // Android specific settings
+      android_channel_id: type === "new_message" ? "messages" : "sales",
+      small_icon: "ic_notification",
+      // iOS specific settings
+      ios_sound: "default",
     };
 
     console.log("OneSignal payload:", notificationPayload);

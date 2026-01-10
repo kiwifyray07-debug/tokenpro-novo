@@ -351,12 +351,14 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
       // Send push notification to owner
       if (adminProfile?.user_id) {
         try {
+          const senderName = userProfile?.full_name || user.email?.split('@')[0] || 'Cliente';
           const response = await supabase.functions.invoke('send-push-notification', {
             body: {
               type: 'new_message',
               ownerId: adminProfile.user_id,
               data: {
-                message: `${userProfile?.full_name || user.email}: ${messageContent.substring(0, 50)}${messageContent.length > 50 ? '...' : ''}`,
+                buyerName: senderName,
+                buyerEmail: user.email,
                 productName: productName,
               },
             },
@@ -367,7 +369,6 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
           }
         } catch (pushError) {
           console.error('Error sending push notification:', pushError);
-          // Don't show error to user, push is not critical
         }
       }
     } catch (error) {

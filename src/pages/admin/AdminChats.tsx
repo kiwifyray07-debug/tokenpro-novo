@@ -1,10 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Send, MessageSquare, User, Package, Trash2, MoreVertical, Eraser, Search, X } from 'lucide-react';
+import { ArrowLeft, Send, MessageSquare, Package, Trash2, MoreVertical, Eraser, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuth } from '@/hooks/useAuth';
@@ -60,7 +59,7 @@ const getInitials = (name: string | null, email: string | null) => {
   return 'U';
 };
 
-// Function to render text with clickable links - accepts isAdminMessage to style appropriately
+// Function to render text with clickable links
 const renderMessageWithLinks = (text: string, isAdminMessage: boolean = false) => {
   const urlRegex = /(https?:\/\/[^\s]+)/g;
   const parts = text.split(urlRegex);
@@ -120,10 +119,14 @@ const AdminChats = () => {
   // Handle selecting a conversation and marking it as read
   const handleSelectConversation = (conv: ChatConversation) => {
     setSelectedConversation(conv);
-    // Mark as read when opening
     if (conv.unread_count && conv.unread_count > 0) {
       markAsRead.mutate(conv.id);
     }
+  };
+
+  // Handle back button on mobile
+  const handleBackToList = () => {
+    setSelectedConversation(null);
   };
 
   // Fetch admin profile and subscribe to updates
@@ -144,7 +147,6 @@ const AdminChats = () => {
 
     fetchAdminProfile();
 
-    // Subscribe to realtime profile updates for the admin
     const channel = supabase
       .channel('admin-profile-updates')
       .on(
@@ -167,9 +169,7 @@ const AdminChats = () => {
     };
   }, [user]);
 
-  // Scroll to top and redirect if not authorized
   useEffect(() => {
-    // Scroll to top when page loads
     window.scrollTo(0, 0);
     
     if (!authLoading && !user) {
@@ -179,7 +179,6 @@ const AdminChats = () => {
     }
   }, [isAdmin, authLoading, user, navigate]);
 
-  // Scroll to top when selecting a conversation
   useEffect(() => {
     if (selectedConversation) {
       window.scrollTo(0, 0);
@@ -189,7 +188,6 @@ const AdminChats = () => {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     
-    // Play notification sound when new messages from buyers arrive
     if (messages && messages.length > previousMessagesCountRef.current) {
       const newMessages = messages.slice(previousMessagesCountRef.current);
       const hasNewBuyerMessage = newMessages.some(
@@ -224,7 +222,6 @@ const AdminChats = () => {
     }
   };
 
-  // Delete handlers
   const handleDeleteMessage = async () => {
     if (!messageToDelete || !selectedConversation) return;
     
@@ -291,6 +288,17 @@ const AdminChats = () => {
     }
   };
 
+  // Filter conversations based on search
+  const filteredConversations = conversations?.filter((conv) => {
+    if (!searchQuery.trim()) return true;
+    const query = searchQuery.toLowerCase();
+    const buyerName = conv.buyer_profile?.full_name?.toLowerCase() || '';
+    const buyerEmail = conv.buyer_profile?.email?.toLowerCase() || '';
+    const productName = conv.product?.name?.toLowerCase() || '';
+    const lastMessage = conv.last_message?.content?.toLowerCase() || '';
+    return buyerName.includes(query) || buyerEmail.includes(query) || productName.includes(query) || lastMessage.includes(query);
+  });
+
   if (authLoading || !isAdmin) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -299,352 +307,335 @@ const AdminChats = () => {
     );
   }
 
+  // Mobile: Show chat view when conversation is selected
+  const showChatView = selectedConversation !== null;
+
   return (
     <div className="h-screen bg-background flex flex-col overflow-hidden">
-      {/* Header */}
-      <div className="bg-card border-b border-border px-4 py-3 flex-shrink-0">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => navigate('/admin')}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <h1 className="text-xl font-bold">Chats</h1>
-        </div>
-      </div>
-
-      <div className="flex flex-1 overflow-hidden">
-        {/* Conversations List */}
-        <div className="w-80 border-r border-border bg-card flex-shrink-0 overflow-hidden flex flex-col" style={{ maxWidth: '320px' }}>
-          {/* Search Bar */}
-          <div className="p-3 border-b border-border flex-shrink-0">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar conversa..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 pr-9"
-              />
-              {searchQuery && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
-                  onClick={() => setSearchQuery('')}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              )}
-            </div>
+      {/* Conversations List - Hidden on mobile when chat is open */}
+      <div className={`flex-1 flex flex-col ${showChatView ? 'hidden md:flex' : 'flex'} md:w-80 md:max-w-[320px] md:border-r md:border-border`}>
+        {/* Header */}
+        <div className="bg-card border-b border-border px-4 py-3 flex-shrink-0">
+          <div className="flex items-center gap-4">
+            <Button variant="ghost" size="icon" onClick={() => navigate('/admin')}>
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <h1 className="text-xl font-bold">Chats</h1>
           </div>
-          
-          <ScrollArea className="flex-1 w-full">
-            {conversationsLoading ? (
-              <div className="flex items-center justify-center h-32">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-              </div>
-            ) : conversations?.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-48 text-muted-foreground px-4">
-                <MessageSquare className="h-12 w-12 mb-2 opacity-50" />
-                <p className="text-center">Nenhuma conversa ainda</p>
-                <p className="text-sm text-center mt-1">
-                  As conversas aparecerão aqui quando os compradores finalizarem um pagamento
-                </p>
-              </div>
-            ) : (() => {
-              const filteredConversations = conversations?.filter((conv) => {
-                if (!searchQuery.trim()) return true;
-                const query = searchQuery.toLowerCase();
-                const buyerName = conv.buyer_profile?.full_name?.toLowerCase() || '';
-                const buyerEmail = conv.buyer_profile?.email?.toLowerCase() || '';
-                const productName = conv.product?.name?.toLowerCase() || '';
-                const lastMessage = conv.last_message?.content?.toLowerCase() || '';
-                return buyerName.includes(query) || buyerEmail.includes(query) || productName.includes(query) || lastMessage.includes(query);
-              });
-              
-              if (filteredConversations?.length === 0) {
-                return (
-                  <div className="flex flex-col items-center justify-center h-48 text-muted-foreground px-4">
-                    <Search className="h-12 w-12 mb-2 opacity-50" />
-                    <p className="text-center">Nenhuma conversa encontrada</p>
-                    <p className="text-sm text-center mt-1">
-                      Tente buscar por outro nome, email ou produto
-                    </p>
-                  </div>
-                );
-              }
-              
-              return (
-                <div className="divide-y divide-border w-full overflow-hidden">
-                  {filteredConversations?.map((conv) => (
-                  <div
-                    key={conv.id}
-                    onClick={() => handleSelectConversation(conv)}
-                    className={`w-full p-3 text-left hover:bg-secondary/50 transition-colors cursor-pointer overflow-hidden ${
-                      selectedConversation?.id === conv.id ? 'bg-secondary' : ''
-                    }`}
-                  >
-                    <div className="flex items-start gap-3 w-full overflow-hidden">
-                      <Avatar className="h-12 w-12 flex-shrink-0">
-                        <AvatarImage 
-                          src={conv.buyer_profile?.avatar_url || undefined} 
-                          alt={conv.buyer_profile?.full_name || 'Comprador'} 
-                          className="object-cover"
-                        />
-                        <AvatarFallback className="bg-primary/20 text-primary">
-                          {getInitials(conv.buyer_profile?.full_name || null, conv.buyer_profile?.email || null)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="flex-1 overflow-hidden" style={{ maxWidth: 'calc(320px - 48px - 24px - 24px)' }}>
-                        {/* Row 1: Name + Time */}
-                        <div className="flex items-center gap-2 overflow-hidden">
-                          <span className={`truncate ${conv.unread_count && conv.unread_count > 0 ? 'font-bold text-foreground' : 'font-medium'}`} style={{ maxWidth: '140px' }}>
-                            {conv.buyer_profile?.full_name || 'Comprador'}
-                          </span>
-                          <span className="text-xs text-muted-foreground flex-shrink-0 ml-auto">
-                            {formatConversationDate(conv.updated_at)}
+        </div>
+
+        {/* Search Bar */}
+        <div className="p-3 border-b border-border flex-shrink-0 bg-card">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Buscar conversa..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 pr-9"
+            />
+            {searchQuery && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
+                onClick={() => setSearchQuery('')}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+        </div>
+        
+        {/* Conversations List */}
+        <ScrollArea className="flex-1 bg-card">
+          {conversationsLoading ? (
+            <div className="flex items-center justify-center h-32">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            </div>
+          ) : conversations?.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-48 text-muted-foreground px-4">
+              <MessageSquare className="h-12 w-12 mb-2 opacity-50" />
+              <p className="text-center">Nenhuma conversa ainda</p>
+              <p className="text-sm text-center mt-1">
+                As conversas aparecerão aqui quando os compradores finalizarem um pagamento
+              </p>
+            </div>
+          ) : filteredConversations?.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-48 text-muted-foreground px-4">
+              <Search className="h-12 w-12 mb-2 opacity-50" />
+              <p className="text-center">Nenhuma conversa encontrada</p>
+              <p className="text-sm text-center mt-1">
+                Tente buscar por outro nome, email ou produto
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {filteredConversations?.map((conv) => (
+                <div
+                  key={conv.id}
+                  onClick={() => handleSelectConversation(conv)}
+                  className={`w-full p-3 hover:bg-secondary/50 transition-colors cursor-pointer active:bg-secondary ${
+                    selectedConversation?.id === conv.id ? 'bg-secondary' : ''
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <Avatar className="h-12 w-12 flex-shrink-0">
+                      <AvatarImage 
+                        src={conv.buyer_profile?.avatar_url || undefined} 
+                        alt={conv.buyer_profile?.full_name || 'Comprador'} 
+                        className="object-cover"
+                      />
+                      <AvatarFallback className="bg-primary/20 text-primary">
+                        {getInitials(conv.buyer_profile?.full_name || null, conv.buyer_profile?.email || null)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0">
+                      {/* Row 1: Name + Time */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`truncate ${conv.unread_count && conv.unread_count > 0 ? 'font-bold text-foreground' : 'font-medium'}`}>
+                          {conv.buyer_profile?.full_name || 'Comprador'}
+                        </span>
+                        <span className="text-xs text-muted-foreground flex-shrink-0">
+                          {formatConversationDate(conv.updated_at)}
+                        </span>
+                      </div>
+                      
+                      {/* Row 2: Product */}
+                      {conv.product && (
+                        <div className="flex items-center gap-1 mt-0.5">
+                          <Package className="h-3 w-3 text-primary flex-shrink-0" />
+                          <span className="text-xs text-primary truncate">
+                            {conv.product.name}
                           </span>
                         </div>
-                        
-                        {/* Row 2: Product */}
-                        {conv.product && (
-                          <div className="flex items-center gap-1 mt-0.5 overflow-hidden">
-                            <Package className="h-3 w-3 text-primary flex-shrink-0" />
-                            <span className="text-xs text-primary truncate" style={{ maxWidth: '180px' }}>
-                              {conv.product.name}
-                            </span>
-                          </div>
-                        )}
-                        
-                        {/* Row 3: Last message + Unread badge */}
-                        <div className="flex items-center gap-2 mt-1 overflow-hidden">
-                          <span className={`text-sm truncate flex-1 ${conv.unread_count && conv.unread_count > 0 ? 'text-foreground' : 'text-muted-foreground'}`} style={{ maxWidth: '160px' }}>
-                            {conv.last_message ? (
-                              <>
-                                {conv.last_message.sender_type === 'admin' && '~ '}
-                                {conv.last_message.content}
-                              </>
-                            ) : (
-                              'Nenhuma mensagem'
-                            )}
-                          </span>
-                          {/* WhatsApp-style unread counter */}
-                          {conv.unread_count && conv.unread_count > 0 && (
-                            <span className="flex-shrink-0 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#25D366] text-white text-xs font-bold px-1.5">
-                              {conv.unread_count > 99 ? '99+' : conv.unread_count}
-                            </span>
+                      )}
+                      
+                      {/* Row 3: Last message + Unread badge */}
+                      <div className="flex items-center justify-between gap-2 mt-1">
+                        <span className={`text-sm truncate ${conv.unread_count && conv.unread_count > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
+                          {conv.last_message ? (
+                            <>
+                              {conv.last_message.sender_type === 'admin' && '~ '}
+                              {conv.last_message.content}
+                            </>
+                          ) : (
+                            'Nenhuma mensagem'
                           )}
-                        </div>
+                        </span>
+                        {conv.unread_count && conv.unread_count > 0 && (
+                          <span className="flex-shrink-0 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#25D366] text-white text-xs font-bold px-1.5">
+                            {conv.unread_count > 99 ? '99+' : conv.unread_count}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
-                  ))}
                 </div>
-              );
-            })()}
-          </ScrollArea>
-        </div>
-
-        {/* Chat Area */}
-        <div className="flex-1 flex flex-col">
-          {selectedConversation ? (
-            <>
-              {/* Chat Header */}
-              <div className="bg-card border-b border-border px-4 py-3">
-                <div className="flex items-center gap-3">
-                  {/* Back button to deselect conversation */}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setSelectedConversation(null)}
-                    className="flex-shrink-0"
-                  >
-                    <ArrowLeft className="h-5 w-5" />
-                  </Button>
-                  <Avatar className="h-10 w-10 flex-shrink-0">
-                    <AvatarImage 
-                      src={selectedConversation.buyer_profile?.avatar_url || undefined} 
-                      alt={selectedConversation.buyer_profile?.full_name || 'Comprador'} 
-                      className="object-cover"
-                    />
-                    <AvatarFallback className="bg-primary/20 text-primary">
-                      {getInitials(selectedConversation.buyer_profile?.full_name || null, selectedConversation.buyer_profile?.email || null)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1">
-                    <p className="font-semibold">
-                      {selectedConversation.buyer_profile?.full_name || 'Comprador'}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {selectedConversation.buyer_profile?.email || 'Sem email'}
-                    </p>
-                    {selectedConversation.product && (
-                      <p className="text-xs text-primary mt-0.5">
-                        Produto: {selectedConversation.product.name}
-                      </p>
-                    )}
-                  </div>
-                  
-                  {/* Chat Actions Menu */}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon">
-                        <MoreVertical className="h-5 w-5" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => setShowClearConfirm(true)}>
-                        <Eraser className="h-4 w-4 mr-2" />
-                        Limpar histórico
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem 
-                        onClick={() => setShowDeleteConversation(true)}
-                        className="text-destructive focus:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4 mr-2" />
-                        Excluir conversa
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
-
-              {/* Messages Area */}
-              <ScrollArea className="flex-1 p-4 bg-secondary/20">
-                {messagesLoading ? (
-                  <div className="flex items-center justify-center h-full">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-                  </div>
-                ) : messages?.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-                    <MessageSquare className="h-12 w-12 mb-2 opacity-50" />
-                    <p>Nenhuma mensagem ainda</p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {messages?.map((message) => {
-                      const isAdmin = message.sender_type === 'admin';
-                      return (
-                        <div
-                          key={message.id}
-                          className={`group flex items-end gap-2 ${
-                            isAdmin ? 'justify-end' : 'justify-start'
-                          }`}
-                        >
-                          {/* Buyer avatar (left side) */}
-                          {!isAdmin && (
-                            <Avatar className="h-8 w-8 flex-shrink-0">
-                              <AvatarImage 
-                                src={selectedConversation?.buyer_profile?.avatar_url || undefined} 
-                                alt={selectedConversation?.buyer_profile?.full_name || 'Comprador'} 
-                                className="object-cover"
-                              />
-                              <AvatarFallback className="bg-muted text-muted-foreground text-xs">
-                                {getInitials(selectedConversation?.buyer_profile?.full_name || null, selectedConversation?.buyer_profile?.email || null)}
-                              </AvatarFallback>
-                            </Avatar>
-                          )}
-
-                          {/* Delete button on left for admin messages */}
-                          {isAdmin && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                              onClick={() => setMessageToDelete(message.id)}
-                            >
-                              <Trash2 className="h-3 w-3 text-muted-foreground" />
-                            </Button>
-                          )}
-
-                          <div
-                            className={`max-w-[70%] rounded-lg px-4 py-2 ${
-                              isAdmin
-                                ? 'bg-primary text-primary-foreground rounded-br-none'
-                                : 'bg-muted rounded-bl-none'
-                            }`}
-                          >
-                            {message.is_auto_message && (
-                              <Badge variant="secondary" className="mb-1 text-xs">
-                                Automática
-                              </Badge>
-                            )}
-                            <p className="text-sm whitespace-pre-wrap break-words">
-                              {renderMessageWithLinks(message.content, isAdmin)}
-                            </p>
-                            <p
-                              className={`text-[10px] mt-1 text-right ${
-                                isAdmin
-                                  ? 'text-primary-foreground/70'
-                                  : 'text-muted-foreground'
-                              }`}
-                            >
-                              {formatMessageTime(message.created_at)}
-                            </p>
-                          </div>
-
-                          {/* Delete button on right for buyer messages */}
-                          {!isAdmin && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                              onClick={() => setMessageToDelete(message.id)}
-                            >
-                              <Trash2 className="h-3 w-3 text-muted-foreground" />
-                            </Button>
-                          )}
-
-                          {/* Admin avatar (right side) */}
-                          {isAdmin && (
-                            <Avatar className="h-8 w-8 flex-shrink-0">
-                              <AvatarImage 
-                                src={adminProfile?.avatar_url || undefined} 
-                                alt="Admin" 
-                                className="object-cover"
-                              />
-                              <AvatarFallback className="bg-primary/20 text-primary text-xs">
-                                {getInitials(adminProfile?.full_name || null, null) || 'A'}
-                              </AvatarFallback>
-                            </Avatar>
-                          )}
-                        </div>
-                      );
-                    })}
-                    <div ref={messagesEndRef} />
-                  </div>
-                )}
-              </ScrollArea>
-
-              {/* Message Input */}
-              <div className="bg-card border-t border-border p-4">
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={messageInput}
-                    onChange={(e) => setMessageInput(e.target.value)}
-                    onKeyPress={handleKeyPress}
-                    placeholder="Digite sua mensagem..."
-                    className="flex-1"
-                    disabled={sendMessage.isPending}
-                  />
-                  <Button
-                    onClick={handleSendMessage}
-                    disabled={!messageInput.trim() || sendMessage.isPending}
-                    size="icon"
-                  >
-                    <Send className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground bg-secondary/10">
-              <MessageSquare className="h-16 w-16 mb-4 opacity-50" />
-              <p className="text-lg">Selecione uma conversa</p>
-              <p className="text-sm mt-1">Escolha uma conversa à esquerda para começar</p>
+              ))}
             </div>
           )}
-        </div>
+        </ScrollArea>
+      </div>
+
+      {/* Chat Area - Full screen on mobile when conversation is selected */}
+      <div className={`flex-1 flex flex-col ${showChatView ? 'flex' : 'hidden md:flex'}`}>
+        {selectedConversation ? (
+          <>
+            {/* Chat Header */}
+            <div className="bg-card border-b border-border px-3 py-2 flex-shrink-0">
+              <div className="flex items-center gap-3">
+                {/* Back button - Always visible, goes back to list on mobile */}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={handleBackToList}
+                  className="flex-shrink-0"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </Button>
+                <Avatar className="h-10 w-10 flex-shrink-0">
+                  <AvatarImage 
+                    src={selectedConversation.buyer_profile?.avatar_url || undefined} 
+                    alt={selectedConversation.buyer_profile?.full_name || 'Comprador'} 
+                    className="object-cover"
+                  />
+                  <AvatarFallback className="bg-primary/20 text-primary">
+                    {getInitials(selectedConversation.buyer_profile?.full_name || null, selectedConversation.buyer_profile?.email || null)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold truncate">
+                    {selectedConversation.buyer_profile?.full_name || 'Comprador'}
+                  </p>
+                  {selectedConversation.product && (
+                    <p className="text-xs text-primary truncate">
+                      {selectedConversation.product.name}
+                    </p>
+                  )}
+                </div>
+                
+                {/* Chat Actions Menu */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="flex-shrink-0">
+                      <MoreVertical className="h-5 w-5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => setShowClearConfirm(true)}>
+                      <Eraser className="h-4 w-4 mr-2" />
+                      Limpar histórico
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem 
+                      onClick={() => setShowDeleteConversation(true)}
+                      className="text-destructive focus:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Excluir conversa
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+
+            {/* Messages Area */}
+            <ScrollArea className="flex-1 p-3 bg-secondary/20">
+              {messagesLoading ? (
+                <div className="flex items-center justify-center h-full">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                </div>
+              ) : messages?.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
+                  <MessageSquare className="h-12 w-12 mb-2 opacity-50" />
+                  <p>Nenhuma mensagem ainda</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {messages?.map((message) => {
+                    const isAdmin = message.sender_type === 'admin';
+                    return (
+                      <div
+                        key={message.id}
+                        className={`group flex items-end gap-2 ${
+                          isAdmin ? 'justify-end' : 'justify-start'
+                        }`}
+                      >
+                        {/* Buyer avatar (left side) */}
+                        {!isAdmin && (
+                          <Avatar className="h-7 w-7 flex-shrink-0">
+                            <AvatarImage 
+                              src={selectedConversation?.buyer_profile?.avatar_url || undefined} 
+                              alt={selectedConversation?.buyer_profile?.full_name || 'Comprador'} 
+                              className="object-cover"
+                            />
+                            <AvatarFallback className="bg-muted text-muted-foreground text-xs">
+                              {getInitials(selectedConversation?.buyer_profile?.full_name || null, selectedConversation?.buyer_profile?.email || null)}
+                            </AvatarFallback>
+                          </Avatar>
+                        )}
+
+                        {/* Delete button on left for admin messages */}
+                        {isAdmin && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity hidden md:flex"
+                            onClick={() => setMessageToDelete(message.id)}
+                          >
+                            <Trash2 className="h-3 w-3 text-muted-foreground" />
+                          </Button>
+                        )}
+
+                        <div
+                          className={`max-w-[75%] rounded-lg px-3 py-2 ${
+                            isAdmin
+                              ? 'bg-primary text-primary-foreground rounded-br-none'
+                              : 'bg-muted rounded-bl-none'
+                          }`}
+                        >
+                          {message.is_auto_message && (
+                            <Badge variant="secondary" className="mb-1 text-xs">
+                              Automática
+                            </Badge>
+                          )}
+                          <p className="text-sm whitespace-pre-wrap break-words">
+                            {renderMessageWithLinks(message.content, isAdmin)}
+                          </p>
+                          <p
+                            className={`text-[10px] mt-1 text-right ${
+                              isAdmin
+                                ? 'text-primary-foreground/70'
+                                : 'text-muted-foreground'
+                            }`}
+                          >
+                            {formatMessageTime(message.created_at)}
+                          </p>
+                        </div>
+
+                        {/* Delete button on right for buyer messages */}
+                        {!isAdmin && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity hidden md:flex"
+                            onClick={() => setMessageToDelete(message.id)}
+                          >
+                            <Trash2 className="h-3 w-3 text-muted-foreground" />
+                          </Button>
+                        )}
+
+                        {/* Admin avatar (right side) */}
+                        {isAdmin && (
+                          <Avatar className="h-7 w-7 flex-shrink-0">
+                            <AvatarImage 
+                              src={adminProfile?.avatar_url || undefined} 
+                              alt="Admin" 
+                              className="object-cover"
+                            />
+                            <AvatarFallback className="bg-primary/20 text-primary text-xs">
+                              {getInitials(adminProfile?.full_name || null, null) || 'A'}
+                            </AvatarFallback>
+                          </Avatar>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <div ref={messagesEndRef} />
+                </div>
+              )}
+            </ScrollArea>
+
+            {/* Message Input */}
+            <div className="bg-card border-t border-border p-3 flex-shrink-0 safe-area-bottom">
+              <div className="flex items-center gap-2">
+                <Input
+                  value={messageInput}
+                  onChange={(e) => setMessageInput(e.target.value)}
+                  onKeyPress={handleKeyPress}
+                  placeholder="Digite sua mensagem..."
+                  className="flex-1"
+                  disabled={sendMessage.isPending}
+                />
+                <Button
+                  onClick={handleSendMessage}
+                  disabled={!messageInput.trim() || sendMessage.isPending}
+                  size="icon"
+                  className="flex-shrink-0"
+                >
+                  <Send className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="flex-1 hidden md:flex flex-col items-center justify-center text-muted-foreground bg-secondary/10">
+            <MessageSquare className="h-16 w-16 mb-4 opacity-50" />
+            <p className="text-lg">Selecione uma conversa</p>
+            <p className="text-sm mt-1">Escolha uma conversa à esquerda para começar</p>
+          </div>
+        )}
       </div>
 
       {/* Delete Message Confirmation */}
@@ -690,7 +681,7 @@ const AdminChats = () => {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Delete Conversation Dialog (requires typing name) */}
+      {/* Delete Conversation Dialog */}
       <Dialog open={showDeleteConversation} onOpenChange={(open) => {
         if (!open) {
           setShowDeleteConversation(false);
