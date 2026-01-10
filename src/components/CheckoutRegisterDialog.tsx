@@ -26,7 +26,7 @@ export default function CheckoutRegisterDialog({
   onEmailChange,
   title = "Crie sua conta para continuar",
 }: CheckoutRegisterDialogProps) {
-  const { signUp, user } = useAuth();
+  const { signUp } = useAuth();
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -34,11 +34,6 @@ export default function CheckoutRegisterDialog({
   const [isLoading, setIsLoading] = useState(false);
 
   const isValidEmail = useMemo(() => email.trim().includes("@"), [email]);
-
-  useEffect(() => {
-    // If user became logged-in, close the dialog.
-    if (open && user) onOpenChange(false);
-  }, [open, user, onOpenChange]);
 
   useEffect(() => {
     // Reset sensitive fields when closing
