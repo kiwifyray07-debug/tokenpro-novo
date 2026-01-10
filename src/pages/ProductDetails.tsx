@@ -56,7 +56,7 @@ const ProductDetails = () => {
 
   const formatPrice = (price: number) => {
     const [integer, decimal] = price.toFixed(2).split('.');
-    return { integer, decimal };
+    return { integer, decimal: decimal };
   };
 
   // Check if product has multiple offers
@@ -157,7 +157,7 @@ const ProductDetails = () => {
                   )}
                 </div>
                 <div className="text-xl font-bold whitespace-nowrap">
-                  R$&nbsp;{priceFormatted.integer}<sup className="text-xs align-top">,{priceFormatted.decimal}</sup>
+                  R$ {priceFormatted.integer}<sup className="text-xs align-top">,{priceFormatted.decimal}</sup>
                 </div>
               </div>
             </div>
@@ -286,7 +286,7 @@ const ProductDetails = () => {
                   <span className="text-primary font-semibold text-sm">-{product.discount_percent}%</span>
                 )}
                 <span className="text-2xl font-bold whitespace-nowrap">
-                  R$&nbsp;{priceFormatted.integer}<sup className="text-sm align-top">,{priceFormatted.decimal}</sup>
+                  R$ {priceFormatted.integer}<sup className="text-sm align-top">,{priceFormatted.decimal}</sup>
                 </span>
               </div>
 
@@ -304,7 +304,7 @@ const ProductDetails = () => {
                 <div>
                   <div className="text-xs text-muted-foreground">Estoque disponível</div>
                   <div className="text-2xl font-bold whitespace-nowrap">
-                    R$&nbsp;{priceFormatted.integer}<sup className="text-sm align-top">,{priceFormatted.decimal}</sup>
+                    R$ {priceFormatted.integer}<sup className="text-sm align-top">,{priceFormatted.decimal}</sup>
                   </div>
                   <div className="text-xs text-muted-foreground">{currentStock} Disponível</div>
                 </div>
