@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useProducts } from '@/hooks/useProducts';
 import { useAuth } from '@/hooks/useAuth';
 import { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
 import ProfileSettings from '@/components/ProfileSettings';
 
 const AdminDashboard = () => {
@@ -13,6 +15,20 @@ const AdminDashboard = () => {
   const { isAdmin, isLoading: authLoading, user } = useAuth();
   const { data: products, isLoading } = useProducts();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+
+  // Fetch total users count
+  const { data: usersCount } = useQuery({
+    queryKey: ['admin-users-count'],
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from('profiles')
+        .select('*', { count: 'exact', head: true });
+
+      if (error) throw error;
+      return count || 0;
+    },
+    enabled: isAdmin,
+  });
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -89,7 +105,7 @@ const AdminDashboard = () => {
           </CardContent>
         </Card>
 
-        <Card className="bg-card border-border">
+        <Card className="bg-card border-border cursor-pointer card-hover" onClick={() => navigate('/admin/purchases')}>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               Clientes
@@ -97,7 +113,7 @@ const AdminDashboard = () => {
             <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">-</div>
+            <div className="text-2xl font-bold">{usersCount ?? '-'}</div>
           </CardContent>
         </Card>
       </div>
@@ -130,9 +146,9 @@ const AdminDashboard = () => {
               <CreditCard className="h-6 w-6 text-green-500" />
             </div>
             <div>
-              <h3 className="font-semibold">Pagamentos PIX</h3>
+              <h3 className="font-semibold">Pagamentos e Usuários</h3>
               <p className="text-sm text-muted-foreground">
-                Veja todos os pagamentos
+                Gerencie pagamentos e usuários
               </p>
             </div>
           </CardContent>
