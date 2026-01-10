@@ -13,7 +13,7 @@ import ProfileSettings from '@/components/ProfileSettings';
 import { toast } from 'sonner';
 
 // Master admin user ID
-const MASTER_ADMIN_ID = '0e55b247-d858-436c-889e-105595aaacf3';
+const MASTER_ADMIN_ID = '0e55b247-d858-436c-889e-105590aaacf3';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
