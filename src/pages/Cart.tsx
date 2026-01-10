@@ -6,10 +6,11 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useCart } from '@/contexts/CartContext';
 import { useAuth } from '@/hooks/useAuth';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import PixLogo from '@/components/PixLogo';
 import PixPaymentModal from '@/components/PixPaymentModal';
+import CheckoutRegisterDialog from '@/components/CheckoutRegisterDialog';
 import { useValidateCoupon, Coupon } from '@/hooks/useCoupons';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -34,10 +35,10 @@ const Cart = () => {
   const location = useLocation();
   const { user } = useAuth();
   const { items, removeFromCart, updateQuantity, totalPrice, clearCart } = useCart();
-  
+
   // Get prefilled data from location state (when returning from register)
   const locationState = location.state as CartLocationState | null;
-  
+
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [acceptTerms, setAcceptTerms] = useState(locationState?.acceptedTerms || false);
@@ -46,7 +47,11 @@ const Cart = () => {
   const [productNameToRemove, setProductNameToRemove] = useState('');
   const [customerName, setCustomerName] = useState(locationState?.prefillName || '');
   const [customerEmail, setCustomerEmail] = useState(locationState?.prefillEmail || '');
-  
+
+  // Auth-in-checkout flow
+  const [showRegisterDialog, setShowRegisterDialog] = useState(false);
+  const [pendingCheckoutAfterRegister, setPendingCheckoutAfterRegister] = useState(false);
+
   // Payment states
   const [showPixModal, setShowPixModal] = useState(false);
   const [paymentLoading, setPaymentLoading] = useState(false);
@@ -60,7 +65,7 @@ const Cart = () => {
     expiration_date: string;
     purchase_ids?: string[];
   } | null>(null);
-  
+
   // Clear location state after reading to prevent stale data on refresh
   useEffect(() => {
     if (locationState) {
@@ -132,38 +137,8 @@ const Cart = () => {
     setProductNameToRemove('');
   };
 
-  const handleCheckout = async () => {
-    if (!acceptTerms) {
-      toast.error('Você precisa aceitar os termos de serviço');
-      return;
-    }
-    if (items.length === 0) {
-      toast.error('Seu carrinho está vazio');
-      return;
-    }
-    if (!customerName.trim()) {
-      toast.error('Por favor, informe seu nome');
-      return;
-    }
-    if (!customerEmail.trim() || !customerEmail.includes('@')) {
-      toast.error('Por favor, informe um e-mail válido');
-      return;
-    }
-
-    // Check if user is logged in
-    if (!user) {
-      // Redirect to register page with pre-filled data and terms acceptance
-      toast.info('Crie sua conta para finalizar a compra');
-      navigate('/register', {
-        state: {
-          prefillName: customerName.trim(),
-          prefillEmail: customerEmail.trim(),
-          acceptedTerms: acceptTerms,
-          returnTo: '/cart',
-        },
-      });
-      return;
-    }
+  const startPixPayment = useCallback(async () => {
+    if (!user) return;
 
     setPaymentLoading(true);
     setPaymentError(null);
@@ -177,7 +152,7 @@ const Cart = () => {
           description: `Compra na Token Pro - ${items.length} item(s)`,
           email: customerEmail.trim(),
           name: customerName.trim(),
-          userId: user?.id,
+          userId: user.id,
           items: items.map(({ product, quantity }) => ({
             id: product.id,
             name: product.name,
@@ -204,6 +179,35 @@ const Cart = () => {
     } finally {
       setPaymentLoading(false);
     }
+  }, [user, finalPrice, items, customerEmail, customerName]);
+
+  const handleCheckout = async () => {
+    if (!acceptTerms) {
+      toast.error('Você precisa aceitar os termos de serviço');
+      return;
+    }
+    if (items.length === 0) {
+      toast.error('Seu carrinho está vazio');
+      return;
+    }
+    if (!customerName.trim()) {
+      toast.error('Por favor, informe seu nome');
+      return;
+    }
+    if (!customerEmail.trim() || !customerEmail.includes('@')) {
+      toast.error('Por favor, informe um e-mail válido');
+      return;
+    }
+
+    // If user is not logged in, open the in-checkout register dialog (no navigation)
+    if (!user) {
+      toast.info('Crie sua conta para finalizar a compra');
+      setShowRegisterDialog(true);
+      setPendingCheckoutAfterRegister(true);
+      return;
+    }
+
+    await startPixPayment();
   };
 
   const handleClosePixModal = () => {
@@ -211,6 +215,16 @@ const Cart = () => {
     setPaymentData(null);
     setPaymentError(null);
   };
+
+  // After registering (user becomes available), continue the checkout automatically.
+  useEffect(() => {
+    if (!user) return;
+    if (!pendingCheckoutAfterRegister) return;
+
+    setPendingCheckoutAfterRegister(false);
+    setShowRegisterDialog(false);
+    startPixPayment();
+  }, [user, pendingCheckoutAfterRegister, startPixPayment]);
 
   if (items.length === 0) {
     return (
@@ -495,6 +509,19 @@ const Cart = () => {
       error={paymentError}
       productId={items[0]?.product.id}
       productName={items[0]?.product.name}
+    />
+
+    {/* Register popup (when user tries to pay without account) */}
+    <CheckoutRegisterDialog
+      open={showRegisterDialog}
+      onOpenChange={(open) => {
+        setShowRegisterDialog(open);
+        if (!open) setPendingCheckoutAfterRegister(false);
+      }}
+      name={customerName}
+      email={customerEmail}
+      onNameChange={setCustomerName}
+      onEmailChange={setCustomerEmail}
     />
     </>
   );
