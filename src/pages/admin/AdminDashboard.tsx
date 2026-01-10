@@ -34,6 +34,8 @@ const AdminDashboard = () => {
       const success = await requestPermission();
       if (success) {
         toast.success('Notificações ativadas com sucesso!');
+      } else {
+        toast.error('Não foi possível ativar. Verifique se as notificações estão permitidas para este site no navegador.');
       }
     } catch (error) {
       toast.error('Erro ao ativar notificações');
