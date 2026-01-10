@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User, Link, Store, Copy, ExternalLink } from 'lucide-react';
+import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User, Link, Store, Copy, ExternalLink, Bell, BellOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAdminProducts } from '@/hooks/useProducts';
 import { useMyStore } from '@/hooks/useStore';
 import { useAuth } from '@/hooks/useAuth';
+import { useOneSignal } from '@/hooks/useOneSignal';
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -20,11 +21,26 @@ const AdminDashboard = () => {
   const { isAdmin, isLoading: authLoading, user } = useAuth();
   const { data: products, isLoading } = useAdminProducts();
   const { data: myStore } = useMyStore();
+  const { isSubscribed, requestPermission } = useOneSignal();
 
   // Check if current user is the master admin
   const isMasterAdmin = user?.id === MASTER_ADMIN_ID;
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isRequestingPermission, setIsRequestingPermission] = useState(false);
 
+  const handleEnableNotifications = async () => {
+    setIsRequestingPermission(true);
+    try {
+      const success = await requestPermission();
+      if (success) {
+        toast.success('Notificações ativadas com sucesso!');
+      }
+    } catch (error) {
+      toast.error('Erro ao ativar notificações');
+    } finally {
+      setIsRequestingPermission(false);
+    }
+  };
   // Fetch total users count (clientes que compraram dos produtos deste admin)
   const { data: usersCount } = useQuery({
     queryKey: ['admin-users-count', user?.id],
@@ -271,6 +287,33 @@ const AdminDashboard = () => {
               <h3 className="font-semibold">Meu Perfil</h3>
               <p className="text-sm text-muted-foreground">
                 Altere sua foto, nome e senha
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card 
+          className={`bg-card border-border cursor-pointer card-hover ${isSubscribed ? 'border-green-500/50' : ''}`}
+          onClick={handleEnableNotifications}
+        >
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className={`h-12 w-12 rounded-lg flex items-center justify-center ${isSubscribed ? 'bg-green-500/20' : 'bg-orange-500/20'}`}>
+              {isSubscribed ? (
+                <Bell className="h-6 w-6 text-green-500" />
+              ) : (
+                <BellOff className="h-6 w-6 text-orange-500" />
+              )}
+            </div>
+            <div>
+              <h3 className="font-semibold">
+                {isSubscribed ? 'Notificações Ativas' : 'Ativar Notificações'}
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                {isRequestingPermission 
+                  ? 'Solicitando permissão...' 
+                  : isSubscribed 
+                    ? 'Você receberá alertas de vendas e mensagens' 
+                    : 'Receba alertas de vendas e mensagens'}
               </p>
             </div>
           </CardContent>
