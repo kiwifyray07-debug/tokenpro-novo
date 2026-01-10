@@ -27,39 +27,86 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .eq('user_id', userId)
       .eq('role', 'admin')
       .single();
-    
+
     return !!data;
+  };
+
+  const ensureProfile = async (u: User) => {
+    try {
+      const fullName =
+        (u.user_metadata as any)?.full_name ||
+        (u.email ? u.email.split('@')[0] : null) ||
+        null;
+
+      const { data: existing, error: existingError } = await supabase
+        .from('profiles')
+        .select('id, email, full_name')
+        .eq('user_id', u.id)
+        .maybeSingle();
+
+      // If RLS blocks this for some reason, just bail silently.
+      if (existingError) return;
+
+      if (!existing) {
+        await supabase.from('profiles').insert({
+          user_id: u.id,
+          email: u.email ?? null,
+          full_name: fullName,
+        });
+        return;
+      }
+
+      // Backfill missing fields
+      if ((!existing.email && u.email) || (!existing.full_name && fullName)) {
+        await supabase
+          .from('profiles')
+          .update({
+            email: existing.email ?? (u.email ?? null),
+            full_name: existing.full_name ?? fullName,
+          })
+          .eq('user_id', u.id);
+      }
+    } catch {
+      // ignore
+    }
   };
 
   useEffect(() => {
     // Set up auth state listener FIRST
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      
-      if (session?.user) {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
+
+      if (nextSession?.user) {
+        // Ensure profile exists so master admin can always see new users.
+        // (Sometimes the DB trigger is not present, so we guarantee it here.)
+        void ensureProfile(nextSession.user);
+
         // Use setTimeout to avoid blocking the auth state change
         setTimeout(async () => {
-          const adminStatus = await checkAdminRole(session.user.id);
+          const adminStatus = await checkAdminRole(nextSession.user.id);
           setIsAdmin(adminStatus);
         }, 0);
       } else {
         setIsAdmin(false);
       }
-      
+
       setIsLoading(false);
     });
 
     // THEN get initial session
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      
-      if (session?.user) {
-        const adminStatus = await checkAdminRole(session.user.id);
+    supabase.auth.getSession().then(async ({ data: { session: initialSession } }) => {
+      setSession(initialSession);
+      setUser(initialSession?.user ?? null);
+
+      if (initialSession?.user) {
+        void ensureProfile(initialSession.user);
+        const adminStatus = await checkAdminRole(initialSession.user.id);
         setIsAdmin(adminStatus);
       }
-      
+
       setIsLoading(false);
     });
 
@@ -67,19 +114,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (data.user) void ensureProfile(data.user);
     return { error };
   };
 
   const signUp = async (email: string, password: string, fullName: string) => {
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         emailRedirectTo: window.location.origin,
-        data: { full_name: fullName }
-      }
+        data: { full_name: fullName },
+      },
     });
+
+    // Immediately create the profile if we already have a session/user.
+    // If the session is delayed, onAuthStateChange will handle it.
+    if (data.user) void ensureProfile(data.user);
+
     return { error };
   };
 
