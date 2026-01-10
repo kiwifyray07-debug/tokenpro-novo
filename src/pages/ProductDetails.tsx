@@ -156,8 +156,8 @@ const ProductDetails = () => {
                     <span className="text-primary font-semibold text-xs">-{product.discount_percent}%</span>
                   )}
                 </div>
-                <div className="text-xl font-bold">
-                  R$ {priceFormatted.integer}<sup className="text-xs">{priceFormatted.decimal}</sup>
+                <div className="text-xl font-bold whitespace-nowrap">
+                  R$&nbsp;{priceFormatted.integer}<sup className="text-xs align-top">,{priceFormatted.decimal}</sup>
                 </div>
               </div>
             </div>
@@ -182,7 +182,7 @@ const ProductDetails = () => {
                 <SelectTrigger className="w-full bg-background border-border h-10">
                   <SelectValue placeholder="Escolha um item" />
                 </SelectTrigger>
-                <SelectContent className="bg-card border-border z-50">
+                <SelectContent className="bg-card border-border" position="popper" sideOffset={4}>
                   {offers.map((offer, index) => (
                     <SelectItem key={index} value={index.toString()} className="cursor-pointer">
                       <div className="flex items-center justify-between w-full gap-2">
@@ -285,8 +285,8 @@ const ProductDetails = () => {
                 {product.discount_percent && (
                   <span className="text-primary font-semibold text-sm">-{product.discount_percent}%</span>
                 )}
-                <span className="text-2xl font-bold">
-                  R$ {priceFormatted.integer}<sup className="text-sm">{priceFormatted.decimal}</sup>
+                <span className="text-2xl font-bold whitespace-nowrap">
+                  R$&nbsp;{priceFormatted.integer}<sup className="text-sm align-top">,{priceFormatted.decimal}</sup>
                 </span>
               </div>
 
@@ -303,8 +303,8 @@ const ProductDetails = () => {
               <div className="space-y-3">
                 <div>
                   <div className="text-xs text-muted-foreground">Estoque disponível</div>
-                  <div className="text-2xl font-bold">
-                    R$ {priceFormatted.integer}<sup className="text-sm">{priceFormatted.decimal}</sup>
+                  <div className="text-2xl font-bold whitespace-nowrap">
+                    R$&nbsp;{priceFormatted.integer}<sup className="text-sm align-top">,{priceFormatted.decimal}</sup>
                   </div>
                   <div className="text-xs text-muted-foreground">{currentStock} Disponível</div>
                 </div>
@@ -318,7 +318,7 @@ const ProductDetails = () => {
                     <SelectTrigger className="w-full bg-background border-border text-left">
                       <SelectValue placeholder="Escolha um item" />
                     </SelectTrigger>
-                    <SelectContent className="bg-card border-border z-50 w-[var(--radix-select-trigger-width)]">
+                    <SelectContent className="bg-card border-border" position="popper" sideOffset={4}>
                       {offers.map((offer, index) => (
                         <SelectItem key={index} value={index.toString()} className="cursor-pointer">
                           <div className="flex flex-col w-full">
