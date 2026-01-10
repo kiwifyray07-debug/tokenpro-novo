@@ -105,12 +105,38 @@ serve(async (req) => {
     // Create purchase records if userId is provided
     const purchaseIds: string[] = [];
     if (userId) {
+      const productIds = Array.from(
+        new Set(items.map((i) => i.id).filter((id): id is string => !!id))
+      );
+
+      // Map product_id -> owner_id (required by purchases table)
+      const { data: products, error: productsError } = await supabase
+        .from('products')
+        .select('id, owner_id')
+        .in('id', productIds);
+
+      if (productsError) {
+        console.error('Error fetching products for owner_id:', productsError);
+        throw new Error('Falha ao preparar o pagamento (produtos)');
+      }
+
+      const ownerByProductId = new Map((products || []).map((p) => [p.id, p.owner_id]));
+
       for (const item of items) {
+        const productId = item.id;
+        const ownerId = productId ? ownerByProductId.get(productId) : null;
+
+        if (!productId || !ownerId) {
+          console.error('Missing owner_id for product:', { productId, item });
+          throw new Error('Falha ao preparar o pagamento (loja do produto)');
+        }
+
         const { data: purchase, error: purchaseError } = await supabase
           .from('purchases')
           .insert({
+            owner_id: ownerId,
             user_id: userId,
-            product_id: item.id || null,
+            product_id: productId,
             product_name: item.name,
             product_image: item.image || null,
             quantity: item.quantity,
@@ -124,9 +150,10 @@ serve(async (req) => {
 
         if (purchaseError) {
           console.error('Error creating purchase:', purchaseError);
-        } else if (purchase) {
-          purchaseIds.push(purchase.id);
+          throw new Error('Falha ao registrar a compra');
         }
+
+        if (purchase) purchaseIds.push(purchase.id);
       }
     }
 
