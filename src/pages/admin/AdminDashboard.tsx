@@ -12,11 +12,17 @@ import { supabase } from '@/integrations/supabase/client';
 import ProfileSettings from '@/components/ProfileSettings';
 import { toast } from 'sonner';
 
+// Master admin user ID
+const MASTER_ADMIN_ID = '0e55b247-d858-436c-889e-105595aaacf3';
+
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const { isAdmin, isLoading: authLoading, user } = useAuth();
   const { data: products, isLoading } = useAdminProducts();
   const { data: myStore } = useMyStore();
+
+  // Check if current user is the master admin
+  const isMasterAdmin = user?.id === MASTER_ADMIN_ID;
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   // Fetch total users count (clientes que compraram dos produtos deste admin)
@@ -194,9 +200,9 @@ const AdminDashboard = () => {
               <CreditCard className="h-6 w-6 text-green-500" />
             </div>
             <div>
-              <h3 className="font-semibold">Pagamentos e Usuários</h3>
+              <h3 className="font-semibold">{isMasterAdmin ? 'Pagamentos e Usuários' : 'Pagamentos'}</h3>
               <p className="text-sm text-muted-foreground">
-                Gerencie pagamentos e usuários
+                {isMasterAdmin ? 'Gerencie pagamentos e usuários' : 'Gerencie seus pagamentos'}
               </p>
             </div>
           </CardContent>
