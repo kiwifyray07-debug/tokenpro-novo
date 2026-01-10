@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ArrowLeft, Search, User, Mail, Calendar, Package, CreditCard, RefreshCw, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, Search, User, Mail, Calendar, Package, CreditCard, RefreshCw, Trash2, Users, Shield, ShieldOff } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
@@ -58,6 +58,7 @@ const AdminPurchases = () => {
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const [purchaseToDelete, setPurchaseToDelete] = useState<PurchaseWithProfile | null>(null);
   const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
+  const [userToToggleAdmin, setUserToToggleAdmin] = useState<{ user: UserProfile; makeAdmin: boolean } | null>(null);
   const [activeTab, setActiveTab] = useState('payments');
 
   // Fetch purchases
@@ -163,6 +164,31 @@ const AdminPurchases = () => {
     },
   });
 
+  // Toggle admin mutation
+  const toggleAdminMutation = useMutation({
+    mutationFn: async ({ userId, makeAdmin }: { userId: string; makeAdmin: boolean }) => {
+      const { data, error } = await supabase.functions.invoke('toggle-admin', {
+        body: { userId, makeAdmin },
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+      return data;
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      toast.success(variables.makeAdmin 
+        ? 'Usuário promovido a administrador!' 
+        : 'Privilégio de administrador removido!'
+      );
+      setUserToToggleAdmin(null);
+    },
+    onError: (error: any) => {
+      console.error('Error toggling admin:', error);
+      toast.error(error.message || 'Erro ao alterar privilégio');
+    },
+  });
+
   const handleDeletePurchaseClick = (purchase: PurchaseWithProfile) => {
     setPurchaseToDelete(purchase);
   };
@@ -180,6 +206,19 @@ const AdminPurchases = () => {
   const confirmDeleteUser = () => {
     if (userToDelete) {
       deleteUserMutation.mutate(userToDelete.user_id);
+    }
+  };
+
+  const handleToggleAdminClick = (userProfile: UserProfile) => {
+    setUserToToggleAdmin({ user: userProfile, makeAdmin: !userProfile.isAdmin });
+  };
+
+  const confirmToggleAdmin = () => {
+    if (userToToggleAdmin) {
+      toggleAdminMutation.mutate({ 
+        userId: userToToggleAdmin.user.user_id, 
+        makeAdmin: userToToggleAdmin.makeAdmin 
+      });
     }
   };
 
@@ -310,6 +349,68 @@ const AdminPurchases = () => {
               disabled={deleteUserMutation.isPending}
             >
               {deleteUserMutation.isPending ? 'Removendo...' : 'Remover'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Toggle Admin Confirmation Dialog */}
+      <AlertDialog open={!!userToToggleAdmin} onOpenChange={(open) => !open && setUserToToggleAdmin(null)}>
+        <AlertDialogContent className="bg-card border-border">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {userToToggleAdmin?.makeAdmin ? 'Promover a Administrador?' : 'Remover Administrador?'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {userToToggleAdmin?.makeAdmin ? (
+                <>
+                  Tem certeza que deseja promover este usuário a administrador?
+                  <br />
+                  <span className="font-medium text-foreground">
+                    {userToToggleAdmin?.user.full_name || 'Sem nome'}
+                  </span>
+                  <br />
+                  <span className="text-sm">
+                    E-mail: {userToToggleAdmin?.user.email || 'Sem email'}
+                  </span>
+                  <br />
+                  <span className="text-primary font-medium">
+                    O usuário terá acesso total ao painel administrativo.
+                  </span>
+                </>
+              ) : (
+                <>
+                  Tem certeza que deseja remover o privilégio de administrador deste usuário?
+                  <br />
+                  <span className="font-medium text-foreground">
+                    {userToToggleAdmin?.user.full_name || 'Sem nome'}
+                  </span>
+                  <br />
+                  <span className="text-sm">
+                    E-mail: {userToToggleAdmin?.user.email || 'Sem email'}
+                  </span>
+                  <br />
+                  <span className="text-yellow-500 font-medium">
+                    O usuário perderá acesso ao painel administrativo.
+                  </span>
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={confirmToggleAdmin}
+              className={userToToggleAdmin?.makeAdmin 
+                ? "bg-primary text-primary-foreground hover:bg-primary/90" 
+                : "bg-yellow-500 text-white hover:bg-yellow-600"
+              }
+              disabled={toggleAdminMutation.isPending}
+            >
+              {toggleAdminMutation.isPending 
+                ? 'Processando...' 
+                : userToToggleAdmin?.makeAdmin ? 'Promover' : 'Remover Admin'
+              }
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -583,16 +684,32 @@ const AdminPurchases = () => {
                         </div>
 
                         {/* Actions */}
-                        {!userProfile.isAdmin && userProfile.user_id !== user?.id && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                            onClick={() => handleDeleteUserClick(userProfile)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
+                        <div className="flex items-center gap-1">
+                          {userProfile.user_id !== user?.id && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className={`h-8 w-8 ${userProfile.isAdmin 
+                                ? 'text-yellow-500 hover:text-yellow-600 hover:bg-yellow-500/10' 
+                                : 'text-primary hover:text-primary hover:bg-primary/10'
+                              }`}
+                              onClick={() => handleToggleAdminClick(userProfile)}
+                              title={userProfile.isAdmin ? 'Remover admin' : 'Promover a admin'}
+                            >
+                              {userProfile.isAdmin ? <ShieldOff className="h-4 w-4" /> : <Shield className="h-4 w-4" />}
+                            </Button>
+                          )}
+                          {!userProfile.isAdmin && userProfile.user_id !== user?.id && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                              onClick={() => handleDeleteUserClick(userProfile)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     </CardContent>
                   </Card>
