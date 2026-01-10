@@ -440,15 +440,15 @@ const AdminPurchases = () => {
         </div>
 
         {/* Tabs */}
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="bg-secondary">
-            <TabsTrigger value="payments" className="data-[state=active]:bg-card">
-              <CreditCard className="h-4 w-4 mr-2" />
-              Pagamentos
+        <Tabs defaultValue="payments" value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+          <TabsList className="bg-secondary w-full md:w-auto grid grid-cols-2 md:flex">
+            <TabsTrigger value="payments" className="data-[state=active]:bg-card gap-2">
+              <CreditCard className="h-4 w-4" />
+              <span>Pagamentos</span>
             </TabsTrigger>
-            <TabsTrigger value="users" className="data-[state=active]:bg-card">
-              <Users className="h-4 w-4 mr-2" />
-              Usuários ({totalUsers})
+            <TabsTrigger value="users" className="data-[state=active]:bg-card gap-2">
+              <Users className="h-4 w-4" />
+              <span>Usuários ({totalUsers})</span>
             </TabsTrigger>
           </TabsList>
 
