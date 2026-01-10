@@ -105,11 +105,21 @@ export const useCreateReview = () => {
     mutationFn: async ({ productId, rating, comment }: { productId: string; rating: number; comment: string }) => {
       if (!user) throw new Error('Usuário não autenticado');
       
+      // Buscar o owner_id do produto
+      const { data: product } = await supabase
+        .from('products')
+        .select('owner_id')
+        .eq('id', productId)
+        .single();
+
+      if (!product?.owner_id) throw new Error('Produto não encontrado');
+      
       const { data, error } = await supabase
         .from('reviews')
         .insert({
           user_id: user.id,
           product_id: productId,
+          owner_id: product.owner_id,
           rating,
           comment: comment || null,
         })
@@ -130,17 +140,20 @@ export const useCreateReview = () => {
   });
 };
 
-// Admin: Fetch all reviews
+// Admin: Fetch all reviews (da própria loja)
 export const useAllReviews = () => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   
   return useQuery({
-    queryKey: ['reviews', 'all'],
+    queryKey: ['reviews', 'admin', user?.id],
     queryFn: async () => {
-      // Get all reviews
+      if (!user?.id) return [];
+
+      // Get reviews only for this owner's products
       const { data: reviewsData, error: reviewsError } = await supabase
         .from('reviews')
         .select('*')
+        .eq('owner_id', user.id)
         .order('created_at', { ascending: false });
       
       if (reviewsError) throw reviewsError;

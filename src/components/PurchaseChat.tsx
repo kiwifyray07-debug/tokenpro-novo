@@ -179,12 +179,24 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
             }
           }
         } else {
+          // Buscar o owner_id do produto
+          let ownerId = adminUserId;
+          if (productId) {
+            const { data: product } = await supabase
+              .from('products')
+              .select('owner_id')
+              .eq('id', productId)
+              .single();
+            if (product?.owner_id) ownerId = product.owner_id;
+          }
+
           // Create new conversation
           const { data: newConv, error: createError } = await supabase
             .from('chat_conversations')
             .insert({
               buyer_user_id: user.id,
               product_id: productId,
+              owner_id: ownerId,
               status: 'active',
             })
             .select('id')

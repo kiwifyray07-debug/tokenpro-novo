@@ -1,33 +1,43 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User } from 'lucide-react';
+import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User, Link, Store, Copy, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useProducts } from '@/hooks/useProducts';
+import { useAdminProducts } from '@/hooks/useProducts';
+import { useMyStore } from '@/hooks/useStore';
 import { useAuth } from '@/hooks/useAuth';
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import ProfileSettings from '@/components/ProfileSettings';
+import { toast } from 'sonner';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const { isAdmin, isLoading: authLoading, user } = useAuth();
-  const { data: products, isLoading } = useProducts();
+  const { data: products, isLoading } = useAdminProducts();
+  const { data: myStore } = useMyStore();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
-  // Fetch total users count
+  // Fetch total users count (clientes que compraram dos produtos deste admin)
   const { data: usersCount } = useQuery({
-    queryKey: ['admin-users-count'],
+    queryKey: ['admin-users-count', user?.id],
     queryFn: async () => {
-      const { count, error } = await supabase
-        .from('profiles')
-        .select('*', { count: 'exact', head: true });
+      if (!user?.id) return 0;
+      
+      // Conta apenas compradores únicos das compras deste admin
+      const { data, error } = await supabase
+        .from('purchases')
+        .select('user_id')
+        .eq('owner_id', user.id);
 
       if (error) throw error;
-      return count || 0;
+      
+      // Contar user_ids únicos
+      const uniqueUsers = new Set(data?.map(p => p.user_id) || []);
+      return uniqueUsers.size;
     },
-    enabled: isAdmin,
+    enabled: isAdmin && !!user?.id,
   });
 
   useEffect(() => {
@@ -54,6 +64,15 @@ const AdminDashboard = () => {
   const totalStock = products?.reduce((acc, p) => acc + p.stock, 0) || 0;
   const totalSold = products?.reduce((acc, p) => acc + p.sold, 0) || 0;
 
+  const storeUrl = myStore ? `${window.location.origin}/loja/${myStore.slug}` : null;
+
+  const copyStoreLink = () => {
+    if (storeUrl) {
+      navigator.clipboard.writeText(storeUrl);
+      toast.success('Link copiado!');
+    }
+  };
+
   return (
     <main className="container py-6 md:py-8 px-3 md:px-4 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-8">
@@ -66,6 +85,35 @@ const AdminDashboard = () => {
           Novo Produto
         </Button>
       </div>
+
+      {/* Store Link Card */}
+      {myStore && storeUrl && (
+        <Card className="bg-gradient-to-r from-primary/10 to-accent/10 border-primary/30 mb-6">
+          <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-primary/20 flex items-center justify-center">
+                <Store className="h-5 w-5 text-primary" />
+              </div>
+              <div>
+                <h3 className="font-semibold">{myStore.name}</h3>
+                <p className="text-sm text-muted-foreground break-all">{storeUrl}</p>
+              </div>
+            </div>
+            <div className="flex gap-2 w-full sm:w-auto">
+              <Button variant="outline" size="sm" className="flex-1 sm:flex-none" onClick={copyStoreLink}>
+                <Copy className="h-4 w-4 mr-2" />
+                Copiar Link
+              </Button>
+              <Button variant="outline" size="sm" className="flex-1 sm:flex-none" asChild>
+                <a href={storeUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="h-4 w-4 mr-2" />
+                  Abrir Loja
+                </a>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-6 md:mb-8">

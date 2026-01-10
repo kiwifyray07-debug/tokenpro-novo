@@ -4,13 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/hooks/useAuth';
-import { usePurchases } from '@/hooks/usePurchases';
+import { useMyPurchases } from '@/hooks/usePurchases';
 import { useEffect } from 'react';
 
 const MyPurchases = () => {
   const navigate = useNavigate();
   const { user, isLoading: authLoading } = useAuth();
-  const { data: purchases, isLoading } = usePurchases();
+  const { data: purchases, isLoading } = useMyPurchases();
 
   useEffect(() => {
     if (!authLoading && !user) {

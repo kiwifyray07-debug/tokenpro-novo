@@ -8,6 +8,7 @@ import { AuthProvider } from "@/hooks/useAuth";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Index from "./pages/Index";
+import StorePage from "./pages/StorePage";
 import ProductDetails from "./pages/ProductDetails";
 import Cart from "./pages/Cart";
 import Login from "./pages/Login";
@@ -50,6 +51,8 @@ const App = () => (
                   <div className="flex-1">
                     <Routes>
                       <Route path="/" element={<Index />} />
+                      {/* Loja pública por slug */}
+                      <Route path="/loja/:slug" element={<StorePage />} />
                       <Route path="/product/:id" element={<ProductDetails />} />
                       <Route path="/cart" element={<Cart />} />
                       <Route path="/my-purchases" element={<MyPurchases />} />

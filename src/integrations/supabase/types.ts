@@ -21,6 +21,7 @@ export type Database = {
           created_at: string
           id: string
           last_read_by_admin_at: string | null
+          owner_id: string
           product_id: string | null
           status: string
           updated_at: string
@@ -31,6 +32,7 @@ export type Database = {
           created_at?: string
           id?: string
           last_read_by_admin_at?: string | null
+          owner_id: string
           product_id?: string | null
           status?: string
           updated_at?: string
@@ -41,6 +43,7 @@ export type Database = {
           created_at?: string
           id?: string
           last_read_by_admin_at?: string | null
+          owner_id?: string
           product_id?: string | null
           status?: string
           updated_at?: string
@@ -103,6 +106,7 @@ export type Database = {
           id: string
           is_active: boolean
           max_uses: number | null
+          owner_id: string
           product_id: string | null
           updated_at: string
           uses_count: number
@@ -116,6 +120,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           max_uses?: number | null
+          owner_id: string
           product_id?: string | null
           updated_at?: string
           uses_count?: number
@@ -129,6 +134,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           max_uses?: number | null
+          owner_id?: string
           product_id?: string | null
           updated_at?: string
           uses_count?: number
@@ -163,6 +169,7 @@ export type Database = {
           name: string
           offers: Json | null
           original_price: number | null
+          owner_id: string
           price: number
           sold: number
           stock: number
@@ -188,6 +195,7 @@ export type Database = {
           name: string
           offers?: Json | null
           original_price?: number | null
+          owner_id: string
           price?: number
           sold?: number
           stock?: number
@@ -213,6 +221,7 @@ export type Database = {
           name?: string
           offers?: Json | null
           original_price?: number | null
+          owner_id?: string
           price?: number
           sold?: number
           stock?: number
@@ -255,6 +264,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          owner_id: string
           payment_id: string | null
           payment_status: string
           product_id: string | null
@@ -269,6 +279,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          owner_id: string
           payment_id?: string | null
           payment_status?: string
           product_id?: string | null
@@ -283,6 +294,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          owner_id?: string
           payment_id?: string | null
           payment_status?: string
           product_id?: string | null
@@ -309,6 +321,7 @@ export type Database = {
           comment: string | null
           created_at: string
           id: string
+          owner_id: string
           product_id: string
           rating: number
           status: string
@@ -319,6 +332,7 @@ export type Database = {
           comment?: string | null
           created_at?: string
           id?: string
+          owner_id: string
           product_id: string
           rating: number
           status?: string
@@ -329,6 +343,7 @@ export type Database = {
           comment?: string | null
           created_at?: string
           id?: string
+          owner_id?: string
           product_id?: string
           rating?: number
           status?: string
@@ -344,6 +359,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      stores: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          logo_url: string | null
+          name: string
+          owner_id: string
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          logo_url?: string | null
+          name?: string
+          owner_id: string
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          logo_url?: string | null
+          name?: string
+          owner_id?: string
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       user_roles: {
         Row: {

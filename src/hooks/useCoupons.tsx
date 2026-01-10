@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { useAuth } from './useAuth';
 
 export interface Coupon {
   id: string;
@@ -47,12 +48,15 @@ export const useProductCoupons = (productId: string) => {
 // Create coupon
 export const useCreateCoupon = () => {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
 
   return useMutation({
     mutationFn: async (coupon: CouponInput) => {
+      if (!user?.id) throw new Error('Usuário não autenticado');
+
       const { data, error } = await supabase
         .from('coupons')
-        .insert([coupon])
+        .insert([{ ...coupon, owner_id: user.id }])
         .select()
         .single();
 
