@@ -126,6 +126,31 @@ const AdminPurchases = () => {
     enabled: isAdmin && isMasterAdmin, // Only fetch for master admin
   });
 
+  // Realtime subscription for purchases (new PIX payments and status changes)
+  useEffect(() => {
+    if (!isAdmin) return;
+
+    const channel = supabase
+      .channel('purchases-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'purchases',
+        },
+        () => {
+          // Refetch purchases when any purchase changes (new payment, status update)
+          queryClient.invalidateQueries({ queryKey: ['admin-purchases'] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [isAdmin, queryClient]);
+
   // Realtime subscription for profiles (new user registrations)
   useEffect(() => {
     if (!isMasterAdmin) return;
