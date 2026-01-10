@@ -76,12 +76,11 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
   const scrollRef = useRef<HTMLDivElement>(null);
   const { data: canReviewData } = useCanReview(productId || undefined);
 
-  // Fetch user profile and admin profile
+  // Fetch user profile
   useEffect(() => {
-    const fetchProfiles = async () => {
+    const fetchUserProfile = async () => {
       if (!user) return;
 
-      // Fetch buyer's profile
       const { data: profile } = await supabase
         .from('profiles')
         .select('user_id, full_name, avatar_url, email')
@@ -91,30 +90,60 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
       if (profile) {
         setUserProfile(profile);
       }
+    };
 
-      // Fetch admin profile
-      const { data: adminRole } = await supabase
-        .from('user_roles')
-        .select('user_id')
-        .eq('role', 'admin')
-        .limit(1)
-        .maybeSingle();
+    fetchUserProfile();
 
-      if (adminRole?.user_id) {
-        const { data: adminProfileData } = await supabase
-          .from('profiles')
-          .select('user_id, full_name, avatar_url, email')
-          .eq('user_id', adminRole.user_id)
-          .single();
-
-        if (adminProfileData) {
-          setAdminProfile(adminProfileData);
+    // Subscribe to realtime profile updates
+    const channel = supabase
+      .channel('profile-updates')
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'profiles',
+          filter: `user_id=eq.${user?.id}`,
+        },
+        (payload) => {
+          const updated = payload.new as UserProfile;
+          setUserProfile(updated);
         }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user]);
+
+  // Fetch seller (owner) profile based on conversation owner_id
+  useEffect(() => {
+    const fetchSellerProfile = async () => {
+      if (!conversationId) return;
+
+      // Get the owner_id from the conversation
+      const { data: conversation } = await supabase
+        .from('chat_conversations')
+        .select('owner_id')
+        .eq('id', conversationId)
+        .single();
+
+      if (!conversation?.owner_id) return;
+
+      const { data: ownerProfile } = await supabase
+        .from('profiles')
+        .select('user_id, full_name, avatar_url, email')
+        .eq('user_id', conversation.owner_id)
+        .single();
+
+      if (ownerProfile) {
+        setAdminProfile(ownerProfile);
       }
     };
 
-    fetchProfiles();
-  }, [user]);
+    fetchSellerProfile();
+  }, [conversationId]);
 
   // Fetch or create conversation
   useEffect(() => {

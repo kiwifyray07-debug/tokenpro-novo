@@ -126,11 +126,11 @@ const AdminChats = () => {
     }
   };
 
-  // Fetch admin profile
+  // Fetch admin profile and subscribe to updates
   useEffect(() => {
+    if (!user) return;
+
     const fetchAdminProfile = async () => {
-      if (!user) return;
-      
       const { data: profile } = await supabase
         .from('profiles')
         .select('avatar_url, full_name')
@@ -143,6 +143,28 @@ const AdminChats = () => {
     };
 
     fetchAdminProfile();
+
+    // Subscribe to realtime profile updates for the admin
+    const channel = supabase
+      .channel('admin-profile-updates')
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'profiles',
+          filter: `user_id=eq.${user.id}`,
+        },
+        (payload) => {
+          const updated = payload.new as AdminProfile;
+          setAdminProfile(updated);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [user]);
 
   // Scroll to top and redirect if not authorized
