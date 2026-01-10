@@ -1,0 +1,503 @@
+import { useNavigate, useLocation } from 'react-router-dom';
+import { Trash2, Zap, Minus, Plus, Tag, X, Check } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import { useCart } from '@/contexts/CartContext';
+import { useAuth } from '@/hooks/useAuth';
+import { useState, useEffect } from 'react';
+import { toast } from 'sonner';
+import PixLogo from '@/components/PixLogo';
+import PixPaymentModal from '@/components/PixPaymentModal';
+import { useValidateCoupon, Coupon } from '@/hooks/useCoupons';
+import { supabase } from '@/integrations/supabase/client';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+
+interface CartLocationState {
+  prefillName?: string;
+  prefillEmail?: string;
+  acceptedTerms?: boolean;
+}
+
+const Cart = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
+  const { items, removeFromCart, updateQuantity, totalPrice, clearCart } = useCart();
+  
+  // Get prefilled data from location state (when returning from register)
+  const locationState = location.state as CartLocationState | null;
+  
+  const [couponCode, setCouponCode] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [acceptTerms, setAcceptTerms] = useState(locationState?.acceptedTerms || false);
+  const [showCouponInput, setShowCouponInput] = useState(false);
+  const [productToRemove, setProductToRemove] = useState<string | null>(null);
+  const [productNameToRemove, setProductNameToRemove] = useState('');
+  const [customerName, setCustomerName] = useState(locationState?.prefillName || '');
+  const [customerEmail, setCustomerEmail] = useState(locationState?.prefillEmail || '');
+  
+  // Payment states
+  const [showPixModal, setShowPixModal] = useState(false);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentData, setPaymentData] = useState<{
+    payment_id: string;
+    status: string;
+    qr_code: string;
+    qr_code_base64: string;
+    ticket_url: string;
+    expiration_date: string;
+    purchase_ids?: string[];
+  } | null>(null);
+  
+  // Clear location state after reading to prevent stale data on refresh
+  useEffect(() => {
+    if (locationState) {
+      window.history.replaceState({}, document.title);
+    }
+  }, [locationState]);
+  
+  const validateCoupon = useValidateCoupon();
+
+  const formatPrice = (price: number) => {
+    return price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  };
+
+  // Calculate discount
+  const calculateDiscount = () => {
+    if (!appliedCoupon) return 0;
+    
+    if (appliedCoupon.discount_type === 'percent') {
+      return totalPrice * (appliedCoupon.discount_value / 100);
+    } else {
+      return Math.min(appliedCoupon.discount_value, totalPrice);
+    }
+  };
+
+  const discount = calculateDiscount();
+  const finalPrice = totalPrice - discount;
+
+  const handleApplyCoupon = async () => {
+    if (!couponCode.trim()) {
+      toast.error('Digite um código de cupom');
+      return;
+    }
+
+    try {
+      const productIds = items.map(item => item.product.id);
+      const coupon = await validateCoupon.mutateAsync({ 
+        code: couponCode, 
+        productIds 
+      });
+      setAppliedCoupon(coupon);
+      setShowCouponInput(false);
+      toast.success(`Cupom "${coupon.code}" aplicado!`);
+    } catch (error: any) {
+      toast.error(error.message || 'Cupom inválido');
+    }
+  };
+
+  const removeCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponCode('');
+    toast.info('Cupom removido');
+  };
+
+  const handleRemoveRequest = (productKey: string, productName: string) => {
+    setProductToRemove(productKey);
+    setProductNameToRemove(productName);
+  };
+
+  const getProductKey = (product: { id: string; name: string }) => {
+    return `${product.id}-${product.name}`;
+  };
+
+  const confirmRemove = () => {
+    if (productToRemove) {
+      removeFromCart(productToRemove);
+      toast.success('Produto removido do carrinho');
+    }
+    setProductToRemove(null);
+    setProductNameToRemove('');
+  };
+
+  const handleCheckout = async () => {
+    if (!acceptTerms) {
+      toast.error('Você precisa aceitar os termos de serviço');
+      return;
+    }
+    if (items.length === 0) {
+      toast.error('Seu carrinho está vazio');
+      return;
+    }
+    if (!customerName.trim()) {
+      toast.error('Por favor, informe seu nome');
+      return;
+    }
+    if (!customerEmail.trim() || !customerEmail.includes('@')) {
+      toast.error('Por favor, informe um e-mail válido');
+      return;
+    }
+
+    // Check if user is logged in
+    if (!user) {
+      // Redirect to register page with pre-filled data and terms acceptance
+      toast.info('Crie sua conta para finalizar a compra');
+      navigate('/register', {
+        state: {
+          prefillName: customerName.trim(),
+          prefillEmail: customerEmail.trim(),
+          acceptedTerms: acceptTerms,
+          returnTo: '/cart',
+        },
+      });
+      return;
+    }
+
+    setPaymentLoading(true);
+    setPaymentError(null);
+    setPaymentData(null);
+    setShowPixModal(true);
+
+    try {
+      const { data, error } = await supabase.functions.invoke('create-pix-payment', {
+        body: {
+          amount: finalPrice,
+          description: `Compra na Token Pro - ${items.length} item(s)`,
+          email: customerEmail.trim(),
+          name: customerName.trim(),
+          userId: user?.id,
+          items: items.map(({ product, quantity }) => ({
+            id: product.id,
+            name: product.name,
+            quantity,
+            price: product.price,
+            image: product.image,
+          })),
+        },
+      });
+
+      if (error) {
+        throw new Error(error.message || 'Erro ao criar pagamento');
+      }
+
+      if (!data.success) {
+        throw new Error(data.error || 'Erro ao criar pagamento');
+      }
+
+      setPaymentData(data);
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Erro ao criar pagamento';
+      setPaymentError(errorMessage);
+      console.error('Payment error:', error);
+    } finally {
+      setPaymentLoading(false);
+    }
+  };
+
+  const handleClosePixModal = () => {
+    setShowPixModal(false);
+    setPaymentData(null);
+    setPaymentError(null);
+  };
+
+  if (items.length === 0) {
+    return (
+      <main className="container py-16 text-center">
+        <h1 className="text-2xl font-bold mb-4">Seu carrinho está vazio</h1>
+        <p className="text-muted-foreground mb-6">Adicione produtos para continuar</p>
+        <Button onClick={() => navigate('/')}>Ver produtos</Button>
+      </main>
+    );
+  }
+
+  return (
+    <>
+      {/* Confirmation Dialog */}
+      <AlertDialog open={!!productToRemove} onOpenChange={(open) => !open && setProductToRemove(null)}>
+        <AlertDialogContent className="bg-card border-border">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover produto?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja remover "{productNameToRemove}" do carrinho?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmRemove} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Remover
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <main className="container py-8">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold">Carrinhos de compras</h1>
+        <p className="text-muted-foreground">
+          Nesta página, você encontra os produtos adicionados ao seu carrinho.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Payment Info */}
+        <Card className="lg:col-span-1 bg-card border-border h-fit">
+          <CardContent className="p-6 space-y-6">
+            <h2 className="font-semibold">Informações de pagamento</h2>
+            
+            {/* Payment Method */}
+            <div className="flex items-center gap-3 p-3 rounded-lg bg-secondary border border-primary/30">
+              <div className="h-5 w-5 rounded-full border-2 border-primary flex items-center justify-center">
+                <div className="h-2.5 w-2.5 rounded-full bg-primary" />
+              </div>
+              <PixLogo size={28} />
+              <span className="font-medium">Pix</span>
+            </div>
+
+            {/* Customer Info */}
+            <div className="space-y-4">
+              <div>
+                <label className="text-sm mb-2 block">Seu nome</label>
+                <Input 
+                  placeholder="Digite seu nome" 
+                  className="bg-secondary"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="text-sm mb-2 block">Seu e-mail</label>
+                <Input 
+                  placeholder="Digite seu e-mail" 
+                  type="email" 
+                  className="bg-secondary"
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Coupon */}
+            {appliedCoupon ? (
+              <div className="flex items-center gap-3 p-3 rounded-lg bg-primary/10 border border-primary/30">
+                <Check className="h-5 w-5 text-primary" />
+                <div className="flex-1">
+                  <div className="text-sm font-medium text-primary">{appliedCoupon.code}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {appliedCoupon.discount_type === 'percent' 
+                      ? `${appliedCoupon.discount_value}% de desconto` 
+                      : `${formatPrice(appliedCoupon.discount_value)} de desconto`}
+                  </div>
+                </div>
+                <Button variant="ghost" size="sm" onClick={removeCoupon}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : showCouponInput ? (
+              <div className="space-y-3">
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Digite o código"
+                    value={couponCode}
+                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                    className="bg-secondary flex-1"
+                  />
+                  <Button 
+                    onClick={handleApplyCoupon}
+                    disabled={validateCoupon.isPending}
+                    size="sm"
+                  >
+                    {validateCoupon.isPending ? '...' : 'Aplicar'}
+                  </Button>
+                </div>
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  className="w-full"
+                  onClick={() => setShowCouponInput(false)}
+                >
+                  Cancelar
+                </Button>
+              </div>
+            ) : (
+              <div 
+                className="flex items-center gap-3 p-3 rounded-lg bg-secondary cursor-pointer hover:bg-secondary/80 transition-colors"
+                onClick={() => setShowCouponInput(true)}
+              >
+                <Tag className="h-5 w-5 text-muted-foreground" />
+                <div className="flex-1">
+                  <div className="text-sm font-medium">Cupom de desconto</div>
+                  <div className="text-xs text-muted-foreground">Adicione desconto em seu pedido!</div>
+                </div>
+                <Button variant="ghost" size="sm">
+                  <Tag className="h-4 w-4 mr-1" />
+                  Adicionar
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Cart Items */}
+        <Card className="lg:col-span-1 bg-card border-border h-fit">
+          <CardContent className="p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <h2 className="font-semibold">Produtos no carrinho</h2>
+              <span className="text-xs bg-secondary px-2 py-0.5 rounded">
+                {items.length} {items.length === 1 ? 'item' : 'itens'}
+              </span>
+            </div>
+
+            <div className="space-y-4">
+              {items.map(({ product, quantity }) => {
+                const productKey = getProductKey(product);
+                return (
+                <div key={productKey} className="py-3 border-b border-border last:border-b-0">
+                  <div className="flex items-start gap-3">
+                    {/* Product Image */}
+                    <img
+                      src={product.image}
+                      alt={product.name}
+                      className="h-14 w-14 rounded-lg object-cover flex-shrink-0"
+                    />
+                    
+                    <div className="flex-1 min-w-0">
+                      {/* Top row: Quantity + Price */}
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <div className="flex items-center gap-1 border border-border rounded-md">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6"
+                            onClick={() => updateQuantity(productKey, quantity - 1)}
+                          >
+                            <Minus className="h-3 w-3" />
+                          </Button>
+                          <span className="w-5 text-center text-xs">{quantity}</span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6"
+                            onClick={() => updateQuantity(productKey, quantity + 1)}
+                          >
+                            <Plus className="h-3 w-3" />
+                          </Button>
+                        </div>
+                        <div className="font-semibold text-sm">
+                          {formatPrice(product.price * quantity)}
+                        </div>
+                      </div>
+                      
+                      {/* Product Name */}
+                      <h3 className="text-sm font-medium line-clamp-2 mb-1">
+                        {product.badge} {product.name}
+                      </h3>
+                    </div>
+                  </div>
+
+                  {/* Actions row */}
+                  <div className="flex items-center gap-2 mt-2 ml-[68px]">
+                    <Button
+                      variant="destructive"
+                      size="icon"
+                      className="h-6 w-6"
+                      onClick={() => handleRemoveRequest(productKey, product.name)}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                    {product.instantDelivery && (
+                      <div className="h-6 w-6 rounded bg-primary/20 flex items-center justify-center">
+                        <Zap className="h-3 w-3 text-primary" />
+                      </div>
+                    )}
+                    <span className="text-xs text-muted-foreground">{product.stock} disponíveis</span>
+                  </div>
+                </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Order Summary */}
+        <Card className="lg:col-span-1 bg-card border-border h-fit">
+          <CardContent className="p-6 space-y-6">
+            <h2 className="font-semibold">Resumo da compra</h2>
+
+            <div className="space-y-3">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Subtotal</span>
+                <span>{formatPrice(totalPrice)}</span>
+              </div>
+              {appliedCoupon && (
+                <div className="flex justify-between text-sm text-primary">
+                  <span>Desconto ({appliedCoupon.code})</span>
+                  <span>-{formatPrice(discount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Método</span>
+                <div className="flex items-center gap-2">
+                  <PixLogo size={20} />
+                  <span>Pix</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-border">
+              <div className="flex justify-between items-center">
+                <span className="font-semibold">Total</span>
+                <span className="text-2xl font-bold">{formatPrice(finalPrice)}</span>
+              </div>
+            </div>
+
+            {/* Terms */}
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id="terms"
+                checked={acceptTerms}
+                onCheckedChange={(checked) => setAcceptTerms(checked as boolean)}
+              />
+              <label htmlFor="terms" className="text-sm text-muted-foreground">
+                Li e concordo com os{' '}
+                <a href="/terms" className="text-accent hover:underline">
+                  Termos de Serviço
+                </a>
+              </label>
+            </div>
+
+            <Button className="w-full btn-glow" size="lg" onClick={handleCheckout}>
+              Gerar pagamento
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    </main>
+
+    {/* PIX Payment Modal */}
+    <PixPaymentModal
+      isOpen={showPixModal}
+      onClose={handleClosePixModal}
+      paymentData={paymentData}
+      amount={finalPrice}
+      isLoading={paymentLoading}
+      error={paymentError}
+      productId={items[0]?.product.id}
+      productName={items[0]?.product.name}
+    />
+    </>
+  );
+};
+
+export default Cart;

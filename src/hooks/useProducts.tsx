@@ -1,0 +1,244 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
+
+export interface ProductOffer {
+  name: string;
+  price: number;
+  stock: number;
+}
+
+export interface ProductDB {
+  id: string;
+  name: string;
+  description: string | null;
+  full_description: string | null;
+  price: number;
+  original_price: number | null;
+  discount_percent: number | null;
+  image_url: string | null;
+  video_url: string | null;
+  category: string;
+  badge: string | null;
+  badge_color: string | null;
+  stock: number;
+  sold: number;
+  instant_delivery: boolean | null;
+  features: string[] | null;
+  is_active: boolean | null;
+  has_multiple_offers: boolean | null;
+  offers: ProductOffer[] | null;
+  auto_chat_message: string | null;
+  display_order: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductInput {
+  name: string;
+  description?: string;
+  full_description?: string;
+  price: number;
+  original_price?: number;
+  discount_percent?: number;
+  image_url?: string;
+  video_url?: string;
+  category: string;
+  badge?: string;
+  badge_color?: string;
+  stock: number;
+  instant_delivery?: boolean;
+  features?: string[];
+  is_active?: boolean;
+  has_multiple_offers?: boolean;
+  offers?: ProductOffer[];
+  auto_chat_message?: string;
+}
+
+// Helper to transform DB data to our types
+const transformProduct = (data: any): ProductDB => ({
+  ...data,
+  offers: Array.isArray(data.offers) ? data.offers : [],
+});
+
+// Hook para a loja - apenas produtos ativos, ordenados por display_order
+export const useProducts = () => {
+  return useQuery({
+    queryKey: ['products', 'active'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .eq('is_active', true)
+        .order('display_order', { ascending: true });
+      
+      if (error) throw error;
+      return (data || []).map(transformProduct);
+    }
+  });
+};
+
+// Hook para admin - todos os produtos (ativos e inativos), ordenados por display_order
+export const useAdminProducts = () => {
+  return useQuery({
+    queryKey: ['products', 'all'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .order('display_order', { ascending: true });
+      
+      if (error) throw error;
+      return (data || []).map(transformProduct);
+    }
+  });
+};
+
+export const useProduct = (id: string) => {
+  return useQuery({
+    queryKey: ['product', id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      
+      if (error) throw error;
+      if (!data) throw new Error('Product not found');
+      return transformProduct(data);
+    },
+    enabled: !!id
+  });
+};
+
+export const useCreateProduct = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async (product: ProductInput) => {
+      // Convert offers to JSON-compatible format
+      const dbProduct = {
+        ...product,
+        offers: product.offers ? JSON.parse(JSON.stringify(product.offers)) : [],
+      };
+      
+      const { data, error } = await supabase
+        .from('products')
+        .insert(dbProduct as any)
+        .select()
+        .single();
+      
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      toast.success('Produto criado com sucesso!');
+    },
+    onError: (error: Error) => {
+      toast.error('Erro ao criar produto: ' + error.message);
+    }
+  });
+};
+
+export const useUpdateProduct = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async ({ id, ...product }: ProductInput & { id: string }) => {
+      // Convert offers to JSON-compatible format
+      const dbProduct = {
+        ...product,
+        offers: product.offers ? JSON.parse(JSON.stringify(product.offers)) : [],
+      };
+      
+      const { data, error } = await supabase
+        .from('products')
+        .update(dbProduct as any)
+        .eq('id', id)
+        .select()
+        .single();
+      
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      toast.success('Produto atualizado com sucesso!');
+    },
+    onError: (error: Error) => {
+      toast.error('Erro ao atualizar produto: ' + error.message);
+    }
+  });
+};
+
+export const useDeleteProduct = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('products')
+        .delete()
+        .eq('id', id);
+      
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      toast.success('Produto removido com sucesso!');
+    },
+    onError: (error: Error) => {
+      toast.error('Erro ao remover produto: ' + error.message);
+    }
+  });
+};
+
+// Hook para atualizar a ordem dos produtos
+export const useUpdateProductOrder = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async (products: { id: string; display_order: number }[]) => {
+      // Update each product's display_order
+      const updates = products.map(({ id, display_order }) =>
+        supabase
+          .from('products')
+          .update({ display_order })
+          .eq('id', id)
+      );
+      
+      const results = await Promise.all(updates);
+      const errors = results.filter(r => r.error);
+      
+      if (errors.length > 0) {
+        throw new Error('Erro ao reordenar produtos');
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      toast.success('Ordem atualizada!');
+    },
+    onError: (error: Error) => {
+      toast.error('Erro ao reordenar: ' + error.message);
+    }
+  });
+};
+
+export const uploadProductImage = async (file: File): Promise<string> => {
+  const fileExt = file.name.split('.').pop();
+  const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+  
+  const { error: uploadError } = await supabase.storage
+    .from('product-images')
+    .upload(fileName, file);
+  
+  if (uploadError) throw uploadError;
+  
+  const { data } = supabase.storage
+    .from('product-images')
+    .getPublicUrl(fileName);
+  
+  return data.publicUrl;
+};

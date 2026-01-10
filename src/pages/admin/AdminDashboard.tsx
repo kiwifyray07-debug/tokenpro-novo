@@ -1,0 +1,216 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useProducts } from '@/hooks/useProducts';
+import { useAuth } from '@/hooks/useAuth';
+import { useEffect } from 'react';
+import ProfileSettings from '@/components/ProfileSettings';
+
+const AdminDashboard = () => {
+  const navigate = useNavigate();
+  const { isAdmin, isLoading: authLoading, user } = useAuth();
+  const { data: products, isLoading } = useProducts();
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      navigate('/login');
+    } else if (!authLoading && !isAdmin) {
+      navigate('/');
+    }
+  }, [isAdmin, authLoading, user, navigate]);
+
+  if (authLoading || isLoading) {
+    return (
+      <div className="container py-16 text-center">
+        <div className="animate-pulse text-muted-foreground">Carregando...</div>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return null;
+  }
+
+  const totalProducts = products?.length || 0;
+  const totalStock = products?.reduce((acc, p) => acc + p.stock, 0) || 0;
+  const totalSold = products?.reduce((acc, p) => acc + p.sold, 0) || 0;
+
+  return (
+    <main className="container py-6 md:py-8 px-3 md:px-4 animate-fade-in">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-8">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold">Painel Admin</h1>
+          <p className="text-muted-foreground text-sm mt-1">Gerencie seus produtos e vendas</p>
+        </div>
+        <Button className="btn-glow w-full sm:w-auto" onClick={() => navigate('/admin/products/new')}>
+          <Plus className="h-4 w-4 mr-2" />
+          Novo Produto
+        </Button>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-6 md:mb-8">
+        <Card className="bg-card border-border">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Total de Produtos
+            </CardTitle>
+            <Package className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{totalProducts}</div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card border-border">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Estoque Total
+            </CardTitle>
+            <ShoppingCart className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{totalStock}</div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card border-border">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Vendidos
+            </CardTitle>
+            <TrendingUp className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{totalSold}</div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card border-border">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Clientes
+            </CardTitle>
+            <Users className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">-</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Quick Actions */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+        <Card 
+          className="bg-card border-border cursor-pointer card-hover"
+          onClick={() => navigate('/admin/products')}
+        >
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-primary/20 flex items-center justify-center">
+              <Package className="h-6 w-6 text-primary" />
+            </div>
+            <div>
+              <h3 className="font-semibold">Gerenciar Produtos</h3>
+              <p className="text-sm text-muted-foreground">
+                Adicione, edite ou remova produtos
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card 
+          className="bg-card border-border cursor-pointer card-hover"
+          onClick={() => navigate('/admin/purchases')}
+        >
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-green-500/20 flex items-center justify-center">
+              <CreditCard className="h-6 w-6 text-green-500" />
+            </div>
+            <div>
+              <h3 className="font-semibold">Pagamentos PIX</h3>
+              <p className="text-sm text-muted-foreground">
+                Veja todos os pagamentos
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card 
+          className="bg-card border-border cursor-pointer card-hover"
+          onClick={() => navigate('/admin/chats')}
+        >
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-accent/20 flex items-center justify-center">
+              <MessageSquare className="h-6 w-6 text-accent" />
+            </div>
+            <div>
+              <h3 className="font-semibold">Chats</h3>
+              <p className="text-sm text-muted-foreground">
+                Converse com compradores
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card 
+          className="bg-card border-border cursor-pointer card-hover"
+          onClick={() => navigate('/admin/reviews')}
+        >
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-yellow-500/20 flex items-center justify-center">
+              <Star className="h-6 w-6 text-yellow-500" />
+            </div>
+            <div>
+              <h3 className="font-semibold">Avaliações</h3>
+              <p className="text-sm text-muted-foreground">
+                Gerencie as avaliações
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card 
+          className="bg-card border-border cursor-pointer card-hover"
+          onClick={() => navigate('/admin/products/new')}
+        >
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-blue-500/20 flex items-center justify-center">
+              <Plus className="h-6 w-6 text-blue-500" />
+            </div>
+            <div>
+              <h3 className="font-semibold">Adicionar Produto</h3>
+              <p className="text-sm text-muted-foreground">
+                Cadastre um novo produto
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card 
+          className="bg-card border-border cursor-pointer card-hover"
+          onClick={() => setIsProfileOpen(true)}
+        >
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-purple-500/20 flex items-center justify-center">
+              <User className="h-6 w-6 text-purple-500" />
+            </div>
+            <div>
+              <h3 className="font-semibold">Meu Perfil</h3>
+              <p className="text-sm text-muted-foreground">
+                Altere sua foto, nome e senha
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Profile Modal */}
+      <ProfileSettings isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
+    </main>
+  );
+};
+
+export default AdminDashboard;
