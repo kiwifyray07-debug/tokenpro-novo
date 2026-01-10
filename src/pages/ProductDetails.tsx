@@ -68,9 +68,9 @@ const ProductDetails = () => {
   const offers = product.offers || [];
   const selectedOffer = selectedOfferIndex !== null ? offers[selectedOfferIndex] : null;
   
-  // Get current price and stock based on selection
-  const currentPrice = selectedOffer ? selectedOffer.price : Number(product.price);
-  const currentStock = selectedOffer ? selectedOffer.stock : product.stock;
+  // Get current price and stock based on selection (defensive against malformed offer JSON)
+  const currentPrice = selectedOffer ? Number((selectedOffer as any)?.price ?? 0) : Number(product.price);
+  const currentStock = selectedOffer ? Number((selectedOffer as any)?.stock ?? 0) : Number(product.stock);
   const priceFormatted = formatPrice(currentPrice);
 
   const handleAddToCart = () => {
@@ -192,10 +192,10 @@ const ProductDetails = () => {
                       <div className="flex items-center justify-between w-full gap-2">
                         <div className="flex flex-col min-w-0 flex-1">
                           <span className="font-medium truncate text-sm">{offer.name}</span>
-                          <span className="text-xs text-muted-foreground">({offer.stock} em estoque)</span>
+                          <span className="text-xs text-muted-foreground">({Number((offer as any)?.stock ?? 0)} em estoque)</span>
                         </div>
                         <span className="text-primary font-bold whitespace-nowrap text-sm">
-                          R$ {offer.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          R$ {Number((offer as any)?.price ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                         </span>
                       </div>
                     </SelectItem>
@@ -328,9 +328,9 @@ const ProductDetails = () => {
                           <div className="flex flex-col w-full">
                             <span className="font-medium text-sm truncate max-w-[180px]">{offer.name}</span>
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs text-muted-foreground">({offer.stock} em estoque)</span>
+                              <span className="text-xs text-muted-foreground">({Number((offer as any)?.stock ?? 0)} em estoque)</span>
                               <span className="text-primary font-bold text-sm">
-                                R$ {offer.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                R$ {Number((offer as any)?.price ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </span>
                             </div>
                           </div>
