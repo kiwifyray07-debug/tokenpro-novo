@@ -335,9 +335,11 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
 
     setSending(true);
     try {
+      const messageContent = newMessage.trim();
+      
       const { error } = await supabase.from('chat_messages').insert({
         conversation_id: conversationId,
-        content: newMessage.trim(),
+        content: messageContent,
         sender_type: 'buyer',
         sender_id: user.id,
         is_auto_message: false,
@@ -345,6 +347,29 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
 
       if (error) throw error;
       setNewMessage('');
+
+      // Send push notification to owner
+      if (adminProfile?.user_id) {
+        try {
+          const response = await supabase.functions.invoke('send-push-notification', {
+            body: {
+              type: 'new_message',
+              ownerId: adminProfile.user_id,
+              data: {
+                message: `${userProfile?.full_name || user.email}: ${messageContent.substring(0, 50)}${messageContent.length > 50 ? '...' : ''}`,
+                productName: productName,
+              },
+            },
+          });
+          
+          if (response.error) {
+            console.error('Push notification error:', response.error);
+          }
+        } catch (pushError) {
+          console.error('Error sending push notification:', pushError);
+          // Don't show error to user, push is not critical
+        }
+      }
     } catch (error) {
       console.error('Error sending message:', error);
       toast.error('Erro ao enviar mensagem');
