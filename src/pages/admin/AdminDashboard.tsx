@@ -464,6 +464,18 @@ const AdminDashboard = () => {
                   </p>
                 </div>
 
+                <div className="p-3 bg-muted rounded-lg">
+                  <p className="text-sm font-medium mb-1">Service Worker:</p>
+                  <p className="text-sm font-mono">
+                    {diagnosticInfo.serviceWorkerState === 'active' && '✓ Ativo'}
+                    {diagnosticInfo.serviceWorkerState === 'installing' && '⏳ Instalando...'}
+                    {diagnosticInfo.serviceWorkerState === 'waiting' && '⏳ Aguardando...'}
+                    {diagnosticInfo.serviceWorkerState === 'not-registered' && '✗ Não registrado'}
+                    {diagnosticInfo.serviceWorkerState === 'not-supported' && '✗ Não suportado'}
+                    {!diagnosticInfo.serviceWorkerState && 'Desconhecido'}
+                  </p>
+                </div>
+
                 {diagnosticInfo.browserPermission === 'denied' && (
                   <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
                     <p className="text-sm text-destructive font-medium">
