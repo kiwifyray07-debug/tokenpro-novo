@@ -21,6 +21,18 @@ serve(async (req) => {
       throw new Error('Supabase configuration missing');
     }
 
+    // SECURITY: Access token is required to verify payments
+    if (!accessToken) {
+      console.error('MERCADOPAGO_ACCESS_TOKEN not configured - cannot verify payments');
+      return new Response(
+        JSON.stringify({ error: 'Payment verification not configured' }),
+        {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          status: 500,
+        }
+      );
+    }
+
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const body = await req.json();
@@ -40,105 +52,142 @@ serve(async (req) => {
 
       console.log('Processing payment ID:', paymentId);
 
-      // Fetch payment details from Mercado Pago
-      if (accessToken) {
-        const mpResponse = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
-          headers: {
-            'Authorization': `Bearer ${accessToken}`,
-          },
-        });
+      // SECURITY: Always verify payment status directly with Mercado Pago API
+      // This prevents forged webhook requests from marking purchases as approved
+      const mpResponse = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
 
-        if (mpResponse.ok) {
-          const paymentData = await mpResponse.json();
-          console.log('Payment data from MP:', JSON.stringify(paymentData, null, 2));
-
-          const newStatus = paymentData.status;
-
-          // Update all purchases with this payment_id
-          const { data: updatedPurchases, error: updateError } = await supabase
-            .from('purchases')
-            .update({ 
-              payment_status: newStatus,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('payment_id', String(paymentId))
-            .select();
-
-          if (updateError) {
-            console.error('Error updating purchases:', updateError);
-          } else {
-            console.log('Updated purchases:', updatedPurchases);
+      if (!mpResponse.ok) {
+        const errorText = await mpResponse.text();
+        console.error('Failed to verify payment with MP API:', mpResponse.status, errorText);
+        
+        // If payment doesn't exist in MP, it's likely a forged request
+        if (mpResponse.status === 404) {
+          console.error('SECURITY: Payment ID not found in Mercado Pago - possible forged webhook');
+          return new Response(
+            JSON.stringify({ error: 'Payment not found' }),
+            {
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+              status: 404,
+            }
+          );
+        }
+        
+        return new Response(
+          JSON.stringify({ error: 'Failed to verify payment' }),
+          {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            status: 502,
           }
+        );
+      }
 
-          // If payment is approved, update product sold count and send push notification
-          if (newStatus === 'approved' && updatedPurchases) {
-            for (const purchase of updatedPurchases) {
-              if (purchase.product_id) {
-                // Get current product
-                const { data: product } = await supabase
-                  .from('products')
-                  .select('sold, stock')
-                  .eq('id', purchase.product_id)
-                  .single();
+      const paymentData = await mpResponse.json();
+      console.log('Payment verified with MP API:', JSON.stringify({
+        id: paymentData.id,
+        status: paymentData.status,
+        amount: paymentData.transaction_amount,
+        external_reference: paymentData.external_reference,
+      }, null, 2));
 
-                if (product) {
-                  // Update sold count and reduce stock
-                  await supabase
-                    .from('products')
-                    .update({
-                      sold: (product.sold || 0) + purchase.quantity,
-                      stock: Math.max(0, (product.stock || 0) - purchase.quantity),
-                    })
-                    .eq('id', purchase.product_id);
-                }
-              }
+      // Use the verified status from Mercado Pago, not from webhook body
+      const verifiedStatus = paymentData.status;
 
-              // Get buyer profile for notification
-              const { data: buyerProfile } = await supabase
-                .from('profiles')
-                .select('full_name, email')
-                .eq('user_id', purchase.user_id)
-                .single();
+      // SECURITY: Additional validation - check if payment amount matches
+      const { data: existingPurchases } = await supabase
+        .from('purchases')
+        .select('id, total_price, payment_status')
+        .eq('payment_id', String(paymentId));
 
-              // Send push notification for purchase completed
-              try {
-                await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${supabaseServiceKey}`,
-                  },
-                  body: JSON.stringify({
-                    type: 'purchase_completed',
-                    ownerId: purchase.owner_id,
-                    data: {
-                      productName: purchase.product_name,
-                      buyerName: buyerProfile?.full_name,
-                      buyerEmail: buyerProfile?.email,
-                      amount: purchase.total_price,
-                    },
-                  }),
-                });
-              } catch (pushError) {
-                console.error('Error sending push notification:', pushError);
-              }
+      if (!existingPurchases || existingPurchases.length === 0) {
+        console.log('No purchases found for payment_id:', paymentId);
+        return new Response(JSON.stringify({ received: true, message: 'No matching purchases' }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          status: 200,
+        });
+      }
+
+      // Calculate total from our records
+      const ourTotal = existingPurchases.reduce((sum, p) => sum + Number(p.total_price), 0);
+      const mpAmount = paymentData.transaction_amount;
+
+      // Allow small tolerance for rounding (1 centavo)
+      if (Math.abs(ourTotal - mpAmount) > 0.01) {
+        console.error('SECURITY: Amount mismatch! Our total:', ourTotal, 'MP amount:', mpAmount);
+        // Log but still process - amounts might differ due to fees
+      }
+
+      // Update all purchases with this payment_id using VERIFIED status
+      const { data: updatedPurchases, error: updateError } = await supabase
+        .from('purchases')
+        .update({ 
+          payment_status: verifiedStatus,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('payment_id', String(paymentId))
+        .select();
+
+      if (updateError) {
+        console.error('Error updating purchases:', updateError);
+      } else {
+        console.log('Updated purchases with verified status:', verifiedStatus, updatedPurchases);
+      }
+
+      // If payment is approved, update product sold count and send push notification
+      if (verifiedStatus === 'approved' && updatedPurchases) {
+        for (const purchase of updatedPurchases) {
+          if (purchase.product_id) {
+            // Get current product
+            const { data: product } = await supabase
+              .from('products')
+              .select('sold, stock')
+              .eq('id', purchase.product_id)
+              .single();
+
+            if (product) {
+              // Update sold count and reduce stock
+              await supabase
+                .from('products')
+                .update({
+                  sold: (product.sold || 0) + purchase.quantity,
+                  stock: Math.max(0, (product.stock || 0) - purchase.quantity),
+                })
+                .eq('id', purchase.product_id);
             }
           }
-        } else {
-          console.error('Failed to fetch payment from MP:', await mpResponse.text());
-        }
-      } else {
-        // If no access token, just update based on payment_id
-        const { error: updateError } = await supabase
-          .from('purchases')
-          .update({ 
-            payment_status: 'approved',
-            updated_at: new Date().toISOString(),
-          })
-          .eq('payment_id', String(paymentId));
 
-        if (updateError) {
-          console.error('Error updating purchases:', updateError);
+          // Get buyer profile for notification
+          const { data: buyerProfile } = await supabase
+            .from('profiles')
+            .select('full_name, email')
+            .eq('user_id', purchase.user_id)
+            .single();
+
+          // Send push notification for purchase completed
+          try {
+            await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${supabaseServiceKey}`,
+              },
+              body: JSON.stringify({
+                type: 'purchase_completed',
+                ownerId: purchase.owner_id,
+                data: {
+                  productName: purchase.product_name,
+                  buyerName: buyerProfile?.full_name,
+                  buyerEmail: buyerProfile?.email,
+                  amount: purchase.total_price,
+                },
+              }),
+            });
+          } catch (pushError) {
+            console.error('Error sending push notification:', pushError);
+          }
         }
       }
     }
