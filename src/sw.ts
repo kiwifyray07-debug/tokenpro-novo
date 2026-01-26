@@ -23,3 +23,18 @@ cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
 console.log('✅ Service Worker: Pronto e ativo');
+
+// Listen for push events to ensure OneSignal integration is working
+self.addEventListener('push', (event) => {
+  console.log('📨 Service Worker: Push event recebido', event);
+});
+
+// Listen for notification click events
+self.addEventListener('notificationclick', (event) => {
+  console.log('🔔 Service Worker: Notification click', event);
+});
+
+// Confirm service worker is properly handling OneSignal
+self.addEventListener('message', (event) => {
+  console.log('💬 Service Worker: Message recebido', event.data);
+});

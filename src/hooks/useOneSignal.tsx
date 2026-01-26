@@ -293,6 +293,32 @@ export const useOneSignal = () => {
             await OneSignal.login(user.id);
             console.log('✅ Login realizado com user ID:', user.id);
 
+            // Check if we need to opt-in (in case of unsubscribed state)
+            const currentOptedIn = await OneSignal?.User?.PushSubscription?.optedIn;
+            const currentPlayerId = await OneSignal?.User?.PushSubscription?.id;
+            
+            console.log('📊 Estado após login:', {
+              optedIn: currentOptedIn,
+              playerId: currentPlayerId
+            });
+            
+            // If not opted in or no player ID, force opt-in
+            if (!currentOptedIn || !currentPlayerId) {
+              console.log('⚠️ Usuário não está opt-in ou sem Player ID. Forçando opt-in...');
+              try {
+                await OneSignal?.User?.PushSubscription?.optIn?.();
+                console.log('✅ Opt-in forçado realizado');
+                
+                // Wait for Player ID to be generated
+                await new Promise(resolve => setTimeout(resolve, 3000));
+                
+                const newPlayerId = await OneSignal?.User?.PushSubscription?.id;
+                console.log('🆔 Novo Player ID após opt-in:', newPlayerId);
+              } catch (e) {
+                console.error('❌ Erro ao forçar opt-in:', e);
+              }
+            }
+
             await syncStatus(OneSignal);
             console.log('📊 Status sincronizado');
 
@@ -369,16 +395,27 @@ export const useOneSignal = () => {
           setIsInitialized(true);
         }
 
+        // CRITICAL: First, try to remove any existing subscription that might be in "unsubscribed" state
+        try {
+          console.log('🗑️ Removendo subscrição antiga (se existir)...');
+          await OneSignal?.User?.PushSubscription?.optOut?.();
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        } catch (e) {
+          console.log('⚠️ Não havia subscrição para remover (normal)');
+        }
+
         await OneSignal.login(user.id);
 
         // Shows the slidedown + triggers the native browser prompt when applicable
         await OneSignal.Slidedown?.promptPush?.();
 
-        // Ensure the subscription is opted-in (fixes "unsubscribed" targeting)
+        // CRITICAL: Create a fresh opt-in subscription
+        console.log('✅ Criando nova subscrição opt-in...');
         await OneSignal?.User?.PushSubscription?.optIn?.();
         
-        console.log('⏳ Aguardando registro do Player ID...');
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        // Wait longer for Player ID registration
+        console.log('⏳ Aguardando registro do Player ID (5s)...');
+        await new Promise(resolve => setTimeout(resolve, 5000));
 
         await syncStatus(OneSignal);
         return true;
@@ -408,8 +445,15 @@ export const useOneSignal = () => {
     try {
       console.log('🔄 Iniciando limpeza completa do OneSignal...');
       
+      // Ensure service worker is ready
+      const swReady = await waitForServiceWorker();
+      if (!swReady) {
+        console.error('❌ Service Worker não está pronto.');
+        return false;
+      }
+      
       const ok = await withOneSignal(async (OneSignal) => {
-        // Step 1: Logout the external user ID
+        // Step 1: Complete logout and opt-out to remove "unsubscribed" state
         try {
           await OneSignal.logout();
           console.log('✅ Logout do external user ID realizado');
@@ -417,7 +461,7 @@ export const useOneSignal = () => {
           console.log('⚠️ Erro no logout (pode ser normal):', e);
         }
         
-        // Step 2: Force opt-out
+        // Step 2: Force opt-out to completely remove subscription
         try {
           await OneSignal?.User?.PushSubscription?.optOut?.();
           console.log('✅ Opt-out realizado');
@@ -425,10 +469,29 @@ export const useOneSignal = () => {
           console.log('⚠️ Erro no opt-out:', e);
         }
 
-        // Step 3: Wait for changes to take effect
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        // Step 3: Wait longer for changes to propagate
+        console.log('⏳ Aguardando propagação das mudanças (3s)...');
+        await new Promise(resolve => setTimeout(resolve, 3000));
 
-        // Step 4: Force opt-in
+        // Step 4: Re-login with user ID
+        try {
+          await OneSignal.login(user.id);
+          console.log('✅ Re-login realizado com user ID:', user.id);
+        } catch (e) {
+          console.log('❌ Erro no re-login:', e);
+          throw e;
+        }
+        
+        // Step 5: Request permission again (shows browser prompt if needed)
+        try {
+          console.log('🔔 Solicitando permissão novamente...');
+          await OneSignal.Slidedown?.promptPush?.();
+        } catch (e) {
+          console.log('⚠️ Slidedown não disponível (pode ser normal)');
+        }
+        
+        // Step 6: Create fresh opt-in subscription
+        console.log('✅ Criando nova subscrição...');
         try {
         await OneSignal?.User?.PushSubscription?.optIn?.();
           console.log('✅ Opt-in realizado');
@@ -437,25 +500,20 @@ export const useOneSignal = () => {
           throw e;
         }
         
-        // Step 5: Wait a bit more
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        // Step 6: Re-login to ensure external_user_id is set
-        try {
-        await OneSignal.login(user.id);
-          console.log('✅ Re-login realizado com user ID:', user.id);
-        } catch (e) {
-          console.log('❌ Erro no re-login:', e);
-          throw e;
-        }
-
-        await syncStatus(OneSignal);
-        
         // Step 7: Verify final status
+        console.log('⏳ Aguardando registro do Player ID (5s)...');
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        
+        await syncStatus(OneSignal);
+
         const isOptedIn = await OneSignal?.User?.PushSubscription?.optedIn;
         const playerId = await OneSignal?.User?.PushSubscription?.id;
         
         console.log('🎯 Status final:', { isOptedIn, playerId });
+        
+        if (!playerId) {
+          console.error('❌ Player ID ainda não registrado após 5s');
+        }
         
         return true;
       });
