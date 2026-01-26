@@ -136,10 +136,11 @@ serve(async (req) => {
         console.log('Updated purchases with verified status:', verifiedStatus, updatedPurchases);
       }
 
-      // If payment is approved, update product sold count and send push notification
-      if (verifiedStatus === 'approved' && updatedPurchases) {
+      // Send push notification for pending and approved payments
+      if ((verifiedStatus === 'pending' || verifiedStatus === 'approved') && updatedPurchases) {
         for (const purchase of updatedPurchases) {
-          if (purchase.product_id) {
+          // Only update sold count and stock if payment is approved
+          if (verifiedStatus === 'approved' && purchase.product_id) {
             // Get current product
             const { data: product } = await supabase
               .from('products')
@@ -167,6 +168,7 @@ serve(async (req) => {
             .single();
 
           // Send push notification for purchase completed
+          const notificationType = verifiedStatus === 'approved' ? 'purchase_completed' : 'pix_generated';
           try {
             await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
               method: 'POST',
@@ -175,16 +177,18 @@ serve(async (req) => {
                 'Authorization': `Bearer ${supabaseServiceKey}`,
               },
               body: JSON.stringify({
-                type: 'purchase_completed',
+                type: notificationType,
                 ownerId: purchase.owner_id,
                 data: {
                   productName: purchase.product_name,
                   buyerName: buyerProfile?.full_name,
                   buyerEmail: buyerProfile?.email,
                   amount: purchase.total_price,
+                  purchaseId: purchase.id,
                 },
               }),
             });
+            console.log(`Sent ${notificationType} notification for purchase ${purchase.id}`);
           } catch (pushError) {
             console.error('Error sending push notification:', pushError);
           }
