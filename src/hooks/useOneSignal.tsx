@@ -290,24 +290,57 @@ export const useOneSignal = () => {
     }
 
     try {
+      console.log('🔄 Iniciando limpeza completa do OneSignal...');
+      
       const ok = await withOneSignal(async (OneSignal) => {
-        // Force opt-out then opt-in to reset subscription
+        // Step 1: Logout the external user ID
+        try {
+          await OneSignal.logout();
+          console.log('✅ Logout do external user ID realizado');
+        } catch (e) {
+          console.log('⚠️ Erro no logout (pode ser normal):', e);
+        }
+        
+        // Step 2: Force opt-out
         try {
           await OneSignal?.User?.PushSubscription?.optOut?.();
+          console.log('✅ Opt-out realizado');
         } catch (e) {
-          console.log('OptOut error (may be expected):', e);
+          console.log('⚠️ Erro no opt-out:', e);
         }
 
-        // Wait a bit
-        await new Promise(resolve => setTimeout(resolve, 500));
+        // Step 3: Wait for changes to take effect
+        await new Promise(resolve => setTimeout(resolve, 2000));
 
-        // Force opt-in
+        // Step 4: Force opt-in
+        try {
         await OneSignal?.User?.PushSubscription?.optIn?.();
+          console.log('✅ Opt-in realizado');
+        } catch (e) {
+          console.log('❌ Erro no opt-in:', e);
+          throw e;
+        }
+        
+        // Step 5: Wait a bit more
+        await new Promise(resolve => setTimeout(resolve, 1000));
 
-        // Re-login to ensure external_user_id is set
+        // Step 6: Re-login to ensure external_user_id is set
+        try {
         await OneSignal.login(user.id);
+          console.log('✅ Re-login realizado com user ID:', user.id);
+        } catch (e) {
+          console.log('❌ Erro no re-login:', e);
+          throw e;
+        }
 
         await syncStatus(OneSignal);
+        
+        // Step 7: Verify final status
+        const isOptedIn = await OneSignal?.User?.PushSubscription?.optedIn;
+        const playerId = await OneSignal?.User?.PushSubscription?.id;
+        
+        console.log('🎯 Status final:', { isOptedIn, playerId });
+        
         return true;
       });
 

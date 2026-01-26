@@ -398,15 +398,25 @@ const AdminDashboard = () => {
               </div>
             )}
             {isSubscribed && (
-              <Button 
-                variant="outline" 
-                size="sm" 
-                onClick={handleSendTestNotification}
-                disabled={isSendingTest}
-                className="w-full"
-              >
-                {isSendingTest ? 'Enviando...' : '🔔 Testar Notificação'}
-              </Button>
+              <div className="space-y-2">
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={handleSendTestNotification}
+                  disabled={isSendingTest}
+                  className="w-full"
+                >
+                  {isSendingTest ? 'Enviando...' : '🔔 Testar Notificação'}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowDiagnostic(true)}
+                  className="w-full text-xs"
+                >
+                  🔍 Ver Diagnóstico
+                </Button>
+              </div>
             )}
           </CardContent>
         </Card>
