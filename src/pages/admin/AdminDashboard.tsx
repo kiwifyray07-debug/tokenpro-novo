@@ -12,6 +12,15 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import ProfileSettings from '@/components/ProfileSettings';
 import { toast } from 'sonner';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogFooter,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
 
 // Master admin user ID
 const MASTER_ADMIN_ID = '0e55b247-d858-436c-889e-105590aaacf3';
@@ -21,12 +30,13 @@ const AdminDashboard = () => {
   const { isAdmin, isLoading: authLoading, user } = useAuth();
   const { data: products, isLoading } = useAdminProducts();
   const { data: myStore } = useMyStore();
-  const { isSubscribed, requestPermission } = useOneSignal();
+  const { isSubscribed, requestPermission, forceResubscribe, diagnosticInfo } = useOneSignal();
 
   // Check if current user is the master admin
   const isMasterAdmin = user?.id === MASTER_ADMIN_ID;
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
+  const [showDiagnostic, setShowDiagnostic] = useState(false);
 
   const handleEnableNotifications = async () => {
     setIsRequestingPermission(true);
@@ -43,6 +53,23 @@ const AdminDashboard = () => {
       setIsRequestingPermission(false);
     }
   };
+
+  const handleForceResubscribe = async () => {
+    setIsRequestingPermission(true);
+    try {
+      const success = await forceResubscribe();
+      if (success) {
+        toast.success('Subscrição forçada com sucesso! Tente fazer uma nova compra.');
+      } else {
+        toast.error('Erro ao forçar subscrição');
+      }
+    } catch (error) {
+      toast.error('Erro ao forçar subscrição');
+    } finally {
+      setIsRequestingPermission(false);
+    }
+  };
+
   // Fetch total users count (clientes que compraram dos produtos deste admin)
   const { data: usersCount } = useQuery({
     queryKey: ['admin-users-count', user?.id],
@@ -295,10 +322,10 @@ const AdminDashboard = () => {
         </Card>
 
         <Card 
-          className={`bg-card border-border cursor-pointer card-hover ${isSubscribed ? 'border-green-500/50' : ''}`}
-          onClick={handleEnableNotifications}
+          className={`bg-card border-border ${isSubscribed ? 'border-green-500/50' : ''}`}
         >
-          <CardContent className="p-6 flex items-center gap-4">
+          <CardContent className="p-6 flex flex-col gap-4">
+            <div className="flex items-center gap-4 cursor-pointer card-hover" onClick={handleEnableNotifications}>
             <div className={`h-12 w-12 rounded-lg flex items-center justify-center ${isSubscribed ? 'bg-green-500/20' : 'bg-orange-500/20'}`}>
               {isSubscribed ? (
                 <Bell className="h-6 w-6 text-green-500" />
@@ -318,12 +345,103 @@ const AdminDashboard = () => {
                     : 'Receba alertas de vendas e mensagens'}
               </p>
             </div>
+            </div>
+            {!isSubscribed && (
+              <div className="flex gap-2">
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => setShowDiagnostic(true)}
+                  className="flex-1"
+                >
+                  Diagnóstico
+                </Button>
+                <Button 
+                  variant="default" 
+                  size="sm" 
+                  onClick={handleForceResubscribe}
+                  disabled={isRequestingPermission}
+                  className="flex-1"
+                >
+                  Forçar Re-inscrição
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
 
       {/* Profile Modal */}
       <ProfileSettings isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
+
+      {/* Diagnostic Modal */}
+      <AlertDialog open={showDiagnostic} onOpenChange={setShowDiagnostic}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Diagnóstico de Notificações</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3 text-left">
+                <div className="p-3 bg-muted rounded-lg">
+                  <p className="text-sm font-medium mb-1">Permissão do Navegador:</p>
+                  <p className="text-sm font-mono">
+                    {diagnosticInfo.browserPermission}
+                    {diagnosticInfo.browserPermission === 'granted' && ' ✓'}
+                    {diagnosticInfo.browserPermission === 'denied' && ' ✗'}
+                  </p>
+                </div>
+
+                <div className="p-3 bg-muted rounded-lg">
+                  <p className="text-sm font-medium mb-1">Status OneSignal:</p>
+                  <p className="text-sm font-mono">
+                    {diagnosticInfo.oneSignalOptedIn === true && 'Inscrito ✓'}
+                    {diagnosticInfo.oneSignalOptedIn === false && 'Não inscrito ✗'}
+                    {diagnosticInfo.oneSignalOptedIn === undefined && 'Desconhecido'}
+                  </p>
+                </div>
+
+                <div className="p-3 bg-muted rounded-lg">
+                  <p className="text-sm font-medium mb-1">ID do Usuário OneSignal:</p>
+                  <p className="text-sm font-mono break-all">
+                    {diagnosticInfo.userId || 'Não registrado'}
+                  </p>
+                </div>
+
+                <div className="p-3 bg-muted rounded-lg">
+                  <p className="text-sm font-medium mb-1">ID do Dispositivo:</p>
+                  <p className="text-sm font-mono break-all">
+                    {diagnosticInfo.playerId || 'Não registrado'}
+                  </p>
+                </div>
+
+                {diagnosticInfo.browserPermission === 'denied' && (
+                  <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
+                    <p className="text-sm text-destructive font-medium">
+                      ⚠️ As notificações estão bloqueadas no navegador.
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Você precisa permitir notificações nas configurações do navegador e recarregar a página.
+                    </p>
+                  </div>
+                )}
+
+                {diagnosticInfo.browserPermission === 'granted' && diagnosticInfo.oneSignalOptedIn === false && (
+                  <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg">
+                    <p className="text-sm text-warning font-medium">
+                      ⚠️ Navegador permite, mas OneSignal não está inscrito.
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Clique em "Forçar Re-inscrição" para tentar corrigir.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Fechar</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 };
