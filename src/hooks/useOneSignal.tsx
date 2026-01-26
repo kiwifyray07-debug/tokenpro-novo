@@ -68,6 +68,17 @@ export const useOneSignal = () => {
   const { user, isAdmin } = useAuth();
   const [isInitialized, setIsInitialized] = useState(false);
   const [isSubscribed, setIsSubscribed] = useState(false);
+  const [diagnosticInfo, setDiagnosticInfo] = useState<{
+    browserPermission: string;
+    oneSignalOptedIn: boolean | undefined;
+    userId: string | null;
+    playerId: string | null;
+  }>({
+    browserPermission: 'unknown',
+    oneSignalOptedIn: undefined,
+    userId: null,
+    playerId: null,
+  });
   const appIdRef = useRef<string | null>(null);
 
   const syncStatus = async (OneSignal: any) => {
@@ -78,8 +89,26 @@ export const useOneSignal = () => {
       // v16: Device-User model
       const optedIn = OneSignal?.User?.PushSubscription?.optedIn;
       setIsSubscribed(typeof optedIn === 'boolean' ? optedIn : granted);
+
+      // Collect diagnostic info
+      const browserPerm = getBrowserNotificationPermission();
+      const userId = OneSignal?.User?.onesignalId || null;
+      const playerId = OneSignal?.User?.PushSubscription?.id || null;
+
+      setDiagnosticInfo({
+        browserPermission: browserPerm,
+        oneSignalOptedIn: optedIn,
+        userId,
+        playerId,
+      });
     } catch {
       setIsSubscribed(getBrowserNotificationPermission() === 'granted');
+      setDiagnosticInfo({
+        browserPermission: getBrowserNotificationPermission(),
+        oneSignalOptedIn: undefined,
+        userId: null,
+        playerId: null,
+      });
     }
   };
 
@@ -251,9 +280,49 @@ export const useOneSignal = () => {
     }
   };
 
+  const forceResubscribe = async () => {
+    if (!user || !isAdmin) return false;
+
+    const appId = appIdRef.current || (await fetchAppId());
+    if (!appId) {
+      console.error('OneSignal App ID not available');
+      return false;
+    }
+
+    try {
+      const ok = await withOneSignal(async (OneSignal) => {
+        // Force opt-out then opt-in to reset subscription
+        try {
+          await OneSignal?.User?.PushSubscription?.optOut?.();
+        } catch (e) {
+          console.log('OptOut error (may be expected):', e);
+        }
+
+        // Wait a bit
+        await new Promise(resolve => setTimeout(resolve, 500));
+
+        // Force opt-in
+        await OneSignal?.User?.PushSubscription?.optIn?.();
+
+        // Re-login to ensure external_user_id is set
+        await OneSignal.login(user.id);
+
+        await syncStatus(OneSignal);
+        return true;
+      });
+
+      return ok;
+    } catch (error) {
+      console.error('Error forcing resubscribe:', error);
+      return false;
+    }
+  };
+
   return {
     isInitialized,
     isSubscribed,
     requestPermission,
+    forceResubscribe,
+    diagnosticInfo,
   };
 };
