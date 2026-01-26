@@ -28,8 +28,10 @@ import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
-// Component to initialize OneSignal for admins
+// Component to initialize OneSignal for admins - must be inside router context
 const OneSignalInitializer = () => {
+  // Only call the hook, don't render anything
+  // This needs to be a stable component that doesn't cause re-renders
   useOneSignal();
   return null;
 };
@@ -41,8 +43,8 @@ const App = () => (
         <CartProvider>
           <Toaster />
           <Sonner />
-          <OneSignalInitializer />
           <BrowserRouter>
+            <OneSignalInitializer />
             <Routes>
               {/* Admin Chats - Full screen layout without Header/Footer */}
               <Route path="/admin/chats" element={<AdminChats />} />
