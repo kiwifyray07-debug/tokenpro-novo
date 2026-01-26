@@ -37,6 +37,36 @@ const AdminDashboard = () => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [showDiagnostic, setShowDiagnostic] = useState(false);
+  const [isSendingTest, setIsSendingTest] = useState(false);
+
+  const handleSendTestNotification = async () => {
+    if (!user?.id) return;
+    
+    setIsSendingTest(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('send-push-notification', {
+        body: {
+          type: 'pix_generated',
+          ownerId: user.id,
+          data: {
+            productName: 'Produto de Teste',
+            buyerName: 'Cliente Teste',
+            buyerEmail: 'teste@exemplo.com',
+            amount: 100,
+          },
+        },
+      });
+
+      if (error) throw error;
+      toast.success('Notificação de teste enviada! Verifique seu dispositivo.');
+      console.log('Test notification response:', data);
+    } catch (error) {
+      console.error('Error sending test notification:', error);
+      toast.error('Erro ao enviar notificação de teste. Verifique o console.');
+    } finally {
+      setIsSendingTest(false);
+    }
+  };
 
   const handleEnableNotifications = async () => {
     setIsRequestingPermission(true);
@@ -366,6 +396,17 @@ const AdminDashboard = () => {
                   Forçar Re-inscrição
                 </Button>
               </div>
+            )}
+            {isSubscribed && (
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={handleSendTestNotification}
+                disabled={isSendingTest}
+                className="w-full"
+              >
+                {isSendingTest ? 'Enviando...' : '🔔 Testar Notificação'}
+              </Button>
             )}
           </CardContent>
         </Card>
