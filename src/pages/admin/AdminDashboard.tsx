@@ -487,6 +487,28 @@ const AdminDashboard = () => {
                   </div>
                 )}
 
+                {diagnosticInfo.browserPermission === 'granted' && 
+                 diagnosticInfo.oneSignalOptedIn === true && 
+                 !diagnosticInfo.playerId && (
+                  <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg">
+                    <p className="text-sm text-warning font-medium">
+                      ⚠️ Permissão concedida mas dispositivo não registrado
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      O OneSignal está com problemas para registrar este dispositivo. 
+                      Clique em "Forçar Re-inscrição" e aguarde 5 segundos.
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Se não funcionar, tente:
+                    </p>
+                    <ul className="text-xs text-muted-foreground mt-1 list-disc list-inside">
+                      <li>Limpar os dados do site nas configurações do navegador</li>
+                      <li>Recarregar a página</li>
+                      <li>Clicar em "Ativar Notificações" novamente</li>
+                    </ul>
+                  </div>
+                )}
+
                 {diagnosticInfo.browserPermission === 'granted' && diagnosticInfo.oneSignalOptedIn === false && (
                   <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg">
                     <p className="text-sm text-warning font-medium">
