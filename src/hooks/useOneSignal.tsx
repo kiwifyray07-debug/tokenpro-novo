@@ -37,6 +37,43 @@ const withOneSignal = async <T,>(fn: (OneSignal: any) => Promise<T>): Promise<T>
   });
 };
 
+// Wait for service worker to be ready
+const waitForServiceWorker = async (): Promise<boolean> => {
+  if (!('serviceWorker' in navigator)) {
+    console.error('❌ Service Worker não suportado neste navegador');
+    return false;
+  }
+
+  try {
+    console.log('🔍 Verificando Service Worker...');
+    
+    // Wait for the service worker to be ready
+    const registration = await navigator.serviceWorker.ready;
+    
+    if (registration.active) {
+      console.log('✅ Service Worker ativo:', registration.active.scriptURL);
+      return true;
+    }
+    
+    console.log('⏳ Service Worker ainda não está ativo, aguardando...');
+    
+    // Wait a bit more for it to activate
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (reg?.active) {
+      console.log('✅ Service Worker ativo após aguardar:', reg.active.scriptURL);
+      return true;
+    }
+    
+    console.error('❌ Service Worker não está ativo');
+    return false;
+  } catch (err) {
+    console.error('❌ Erro ao verificar Service Worker:', err);
+    return false;
+  }
+};
+
 // Fetch OneSignal App ID from edge function
 const fetchAppId = async (): Promise<string | null> => {
   // Return cached value if available
@@ -73,16 +110,20 @@ export const useOneSignal = () => {
     oneSignalOptedIn: boolean | undefined;
     userId: string | null;
     playerId: string | null;
+    serviceWorkerState: string | null;
   }>({
     browserPermission: 'unknown',
     oneSignalOptedIn: undefined,
     userId: null,
     playerId: null,
+    serviceWorkerState: null,
   });
   const appIdRef = useRef<string | null>(null);
 
   const syncStatus = async (OneSignal: any) => {
     try {
+      console.log('🔄 Sincronizando status do OneSignal...');
+      
       const permission = await OneSignal?.Notifications?.permission;
       const granted = isGranted(permission) || getBrowserNotificationPermission() === 'granted';
 
@@ -94,20 +135,54 @@ export const useOneSignal = () => {
       const browserPerm = getBrowserNotificationPermission();
       const userId = OneSignal?.User?.onesignalId || null;
       const playerId = OneSignal?.User?.PushSubscription?.id || null;
+      
+      // Check service worker state
+      let swState = 'not-supported';
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg?.active) {
+          swState = 'active';
+        } else if (reg?.installing) {
+          swState = 'installing';
+        } else if (reg?.waiting) {
+          swState = 'waiting';
+        } else {
+          swState = 'not-registered';
+        }
+      }
+
+      console.log('📊 Diagnostic Info:', {
+        browserPermission: browserPerm,
+        oneSignalOptedIn: optedIn,
+        userId,
+        playerId,
+        isSubscribed: typeof optedIn === 'boolean' ? optedIn : granted,
+        serviceWorkerState: swState
+      });
+      
+      if (!playerId) {
+        console.warn('⚠️ ALERTA: Player ID (ID do Dispositivo) não está registrado!');
+        console.log('🔍 Verificando detalhes do PushSubscription...');
+        console.log('PushSubscription:', OneSignal?.User?.PushSubscription);
+        console.log('Service Worker State:', swState);
+      }
 
       setDiagnosticInfo({
         browserPermission: browserPerm,
         oneSignalOptedIn: optedIn,
         userId,
         playerId,
+        serviceWorkerState: swState,
       });
     } catch {
+      console.error('❌ Erro ao sincronizar status');
       setIsSubscribed(getBrowserNotificationPermission() === 'granted');
       setDiagnosticInfo({
         browserPermission: getBrowserNotificationPermission(),
         oneSignalOptedIn: undefined,
         userId: null,
         playerId: null,
+        serviceWorkerState: null,
       });
     }
   };
@@ -116,6 +191,20 @@ export const useOneSignal = () => {
     const init = async () => {
       if (!user || !isAdmin) return;
 
+      // Wait for OneSignal SDK to load
+      let attempts = 0;
+      while (!window.OneSignalDeferred && attempts < 50) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        attempts++;
+      }
+      
+      if (!window.OneSignalDeferred) {
+        console.error('❌ OneSignal SDK não foi carregado após 5 segundos');
+        return;
+      }
+      
+      console.log('✅ OneSignal SDK carregado');
+
       // Fetch the App ID from edge function
       const appId = await fetchAppId();
       if (!appId) {
@@ -123,6 +212,7 @@ export const useOneSignal = () => {
         return;
       }
       appIdRef.current = appId;
+      console.log('✅ OneSignal App ID obtido:', appId);
 
       window.OneSignalDeferred = window.OneSignalDeferred || [];
 
@@ -133,6 +223,15 @@ export const useOneSignal = () => {
         window.OneSignalDeferred.push(async (OneSignal: any) => {
           try {
             if (!window.__tokenProOneSignalInitDone) {
+              // CRITICAL: Wait for service worker to be ready before initializing OneSignal
+              const swReady = await waitForServiceWorker();
+              if (!swReady) {
+                console.error('❌ Service Worker não está pronto. OneSignal não pode inicializar.');
+                return;
+              }
+
+              console.log('🚀 Inicializando OneSignal com App ID:', appId);
+              
               try {
                 await OneSignal.init({
                   appId: appId,
@@ -188,11 +287,14 @@ export const useOneSignal = () => {
             }
 
             setIsInitialized(true);
+            console.log('✅ OneSignal inicializado');
 
             // Attach this browser subscription to the logged-in admin
             await OneSignal.login(user.id);
+            console.log('✅ Login realizado com user ID:', user.id);
 
             await syncStatus(OneSignal);
+            console.log('📊 Status sincronizado');
 
             // Keep state in sync
             try {
@@ -246,6 +348,15 @@ export const useOneSignal = () => {
     }
 
     try {
+      // Ensure service worker is ready before requesting permission
+      const swReady = await waitForServiceWorker();
+      if (!swReady) {
+        console.error('❌ Service Worker não está pronto. Não é possível solicitar permissão.');
+        return false;
+      }
+
+      console.log('🔔 Solicitando permissão de notificação...');
+      
       const ok = await withOneSignal(async (OneSignal) => {
         // Ensure init (safe if already initialized)
         if (!window.__tokenProOneSignalInitDone) {
@@ -265,6 +376,9 @@ export const useOneSignal = () => {
 
         // Ensure the subscription is opted-in (fixes "unsubscribed" targeting)
         await OneSignal?.User?.PushSubscription?.optIn?.();
+        
+        console.log('⏳ Aguardando registro do Player ID...');
+        await new Promise(resolve => setTimeout(resolve, 2000));
 
         await syncStatus(OneSignal);
         return true;
@@ -273,7 +387,9 @@ export const useOneSignal = () => {
       if (!ok) return false;
 
       // Final authority: browser permission
-      return getBrowserNotificationPermission() === 'granted';
+      const finalPermission = getBrowserNotificationPermission() === 'granted';
+      console.log('✅ Permissão final:', finalPermission);
+      return finalPermission;
     } catch (error) {
       console.error('Error requesting permission:', error);
       return false;
