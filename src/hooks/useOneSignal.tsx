@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useAuth } from './useAuth';
+import { supabase } from '@/integrations/supabase/client';
 
 declare global {
   interface Window {
@@ -7,10 +8,9 @@ declare global {
     OneSignal?: any;
     __tokenProOneSignalInitQueued?: boolean;
     __tokenProOneSignalInitDone?: boolean;
+    __tokenProOneSignalAppId?: string;
   }
 }
-
-const ONESIGNAL_APP_ID = '47b85052-89ee-4791-ba20-583e50fcb77b';
 
 const isAlreadyInitializedError = (err: unknown) => {
   const msg = String((err as any)?.message ?? err ?? '');
@@ -37,10 +37,38 @@ const withOneSignal = async <T,>(fn: (OneSignal: any) => Promise<T>): Promise<T>
   });
 };
 
+// Fetch OneSignal App ID from edge function
+const fetchAppId = async (): Promise<string | null> => {
+  // Return cached value if available
+  if (window.__tokenProOneSignalAppId) {
+    return window.__tokenProOneSignalAppId;
+  }
+
+  try {
+    const { data, error } = await supabase.functions.invoke('get-onesignal-config');
+    
+    if (error) {
+      console.error('Error fetching OneSignal config:', error);
+      return null;
+    }
+
+    if (data?.appId) {
+      window.__tokenProOneSignalAppId = data.appId;
+      return data.appId;
+    }
+
+    return null;
+  } catch (err) {
+    console.error('Error fetching OneSignal config:', err);
+    return null;
+  }
+};
+
 export const useOneSignal = () => {
   const { user, isAdmin } = useAuth();
   const [isInitialized, setIsInitialized] = useState(false);
   const [isSubscribed, setIsSubscribed] = useState(false);
+  const appIdRef = useRef<string | null>(null);
 
   const syncStatus = async (OneSignal: any) => {
     try {
@@ -59,6 +87,14 @@ export const useOneSignal = () => {
     const init = async () => {
       if (!user || !isAdmin) return;
 
+      // Fetch the App ID from edge function
+      const appId = await fetchAppId();
+      if (!appId) {
+        console.error('OneSignal App ID not available');
+        return;
+      }
+      appIdRef.current = appId;
+
       window.OneSignalDeferred = window.OneSignalDeferred || [];
 
       // Queue init only once (avoids React StrictMode / multiple hook calls)
@@ -70,7 +106,7 @@ export const useOneSignal = () => {
             if (!window.__tokenProOneSignalInitDone) {
               try {
                 await OneSignal.init({
-                  appId: ONESIGNAL_APP_ID,
+                  appId: appId,
                   // Ensure OneSignal uses the app's PWA service worker (single SW per scope)
                   serviceWorkerPath: '/sw.js',
                   serviceWorkerUpdaterPath: '/sw.js',
@@ -173,12 +209,19 @@ export const useOneSignal = () => {
     // Browser-level blocked (can't show prompt again)
     if (getBrowserNotificationPermission() === 'denied') return false;
 
+    // Get the App ID
+    const appId = appIdRef.current || (await fetchAppId());
+    if (!appId) {
+      console.error('OneSignal App ID not available');
+      return false;
+    }
+
     try {
       const ok = await withOneSignal(async (OneSignal) => {
         // Ensure init (safe if already initialized)
         if (!window.__tokenProOneSignalInitDone) {
           try {
-            await OneSignal.init({ appId: ONESIGNAL_APP_ID });
+            await OneSignal.init({ appId });
           } catch (err) {
             if (!isAlreadyInitializedError(err)) throw err;
           }

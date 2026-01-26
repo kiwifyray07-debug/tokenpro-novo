@@ -26,8 +26,8 @@ const formatCurrency = (value: number): string => {
   });
 };
 
-// Base URL for deep links (PWA origin)
-const APP_BASE_URL = "https://1569a4ee-149a-4178-918b-20039670c93a.lovableproject.com";
+// Base URL for deep links (PWA origin) - Production domain
+const APP_BASE_URL = "https://tokenpro.site";
 
 const handler = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
