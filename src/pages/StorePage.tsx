@@ -135,6 +135,7 @@ const StorePage = () => {
                   sold: product.sold,
                   instantDelivery: product.instant_delivery || false,
                   features: product.features || undefined,
+                  isSoldOut: product.is_sold_out || false,
                 }}
               />
             </div>

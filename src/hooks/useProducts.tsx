@@ -28,6 +28,7 @@ export interface ProductDB {
   instant_delivery: boolean | null;
   features: string[] | null;
   is_active: boolean | null;
+  is_sold_out: boolean | null;
   has_multiple_offers: boolean | null;
   offers: ProductOffer[] | null;
   auto_chat_message: string | null;
@@ -53,6 +54,7 @@ export interface ProductInput {
   instant_delivery?: boolean;
   features?: string[];
   is_active?: boolean;
+  is_sold_out?: boolean;
   has_multiple_offers?: boolean;
   offers?: ProductOffer[];
   auto_chat_message?: string;
