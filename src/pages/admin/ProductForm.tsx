@@ -36,6 +36,7 @@ const ProductForm = () => {
     stock: 1,
     instant_delivery: false,
     is_active: true,
+    is_sold_out: false,
     has_multiple_offers: false,
     offers: [],
     auto_chat_message: '',
@@ -77,6 +78,7 @@ const ProductForm = () => {
         stock: existingProduct.stock,
         instant_delivery: existingProduct.instant_delivery || false,
         is_active: existingProduct.is_active ?? true,
+        is_sold_out: existingProduct.is_sold_out || false,
         has_multiple_offers: existingProduct.has_multiple_offers || false,
         offers: existingProduct.offers || [],
         auto_chat_message: existingProduct.auto_chat_message || '',
@@ -648,7 +650,7 @@ const ProductForm = () => {
 
         {/* Status */}
         <Card className="bg-card border-border">
-          <CardContent className="p-6">
+          <CardContent className="p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-semibold">Produto Ativo</h3>
@@ -660,6 +662,21 @@ const ProductForm = () => {
                 checked={formData.is_active}
                 onCheckedChange={(checked) => setFormData(prev => ({ ...prev, is_active: checked }))}
               />
+            </div>
+            
+            <div className="border-t border-border pt-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-semibold text-destructive">Estoque Esgotado</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Quando ativo, o produto aparece com imagem embaçada e sem botões de compra
+                  </p>
+                </div>
+                <Switch
+                  checked={formData.is_sold_out}
+                  onCheckedChange={(checked) => setFormData(prev => ({ ...prev, is_sold_out: checked }))}
+                />
+              </div>
             </div>
           </CardContent>
         </Card>

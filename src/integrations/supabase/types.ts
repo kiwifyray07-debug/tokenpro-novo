@@ -166,6 +166,7 @@ export type Database = {
           image_url: string | null
           instant_delivery: boolean | null
           is_active: boolean | null
+          is_sold_out: boolean | null
           name: string
           offers: Json | null
           original_price: number | null
@@ -192,6 +193,7 @@ export type Database = {
           image_url?: string | null
           instant_delivery?: boolean | null
           is_active?: boolean | null
+          is_sold_out?: boolean | null
           name: string
           offers?: Json | null
           original_price?: number | null
@@ -218,6 +220,7 @@ export type Database = {
           image_url?: string | null
           instant_delivery?: boolean | null
           is_active?: boolean | null
+          is_sold_out?: boolean | null
           name?: string
           offers?: Json | null
           original_price?: number | null

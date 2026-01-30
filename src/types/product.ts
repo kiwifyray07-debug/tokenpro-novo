@@ -14,6 +14,7 @@ export interface Product {
   sold: number;
   instantDelivery?: boolean;
   features?: string[];
+  isSoldOut?: boolean;
 }
 
 export interface CartItem {

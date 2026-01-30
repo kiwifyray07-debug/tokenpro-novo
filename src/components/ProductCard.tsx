@@ -5,17 +5,21 @@ import { Product } from '@/types/product';
 import { useCart } from '@/contexts/CartContext';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { Badge } from '@/components/ui/badge';
 
 interface ProductCardProps {
-  product: Product;
+  product: Product & { isSoldOut?: boolean };
 }
 
 const ProductCard = ({ product }: ProductCardProps) => {
   const { addToCart } = useCart();
   const navigate = useNavigate();
+  
+  const isSoldOut = product.isSoldOut === true;
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isSoldOut) return;
     addToCart(product);
     toast.success('Produto adicionado ao carrinho!');
   };
@@ -39,9 +43,20 @@ const ProductCard = ({ product }: ProductCardProps) => {
         <img
           src={product.image}
           alt={product.name}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+            isSoldOut ? 'blur-[4px] grayscale-[30%] opacity-60' : ''
+          }`}
         />
-        {product.instantDelivery && (
+        {/* Sold Out Badge */}
+        {isSoldOut && (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Badge variant="destructive" className="text-sm font-bold px-4 py-1.5 shadow-lg">
+              ESGOTADO
+            </Badge>
+          </div>
+        )}
+        {/* Instant Delivery Badge */}
+        {product.instantDelivery && !isSoldOut && (
           <div className="absolute top-1.5 right-1.5 flex items-center gap-1 bg-primary/90 text-primary-foreground px-1.5 py-0.5 rounded text-[10px] font-medium">
             <Zap className="h-2.5 w-2.5" />
             Entrega Rápida
@@ -74,24 +89,26 @@ const ProductCard = ({ product }: ProductCardProps) => {
           <span className="text-[10px] text-muted-foreground">À vista no PIX</span>
         </div>
 
-        {/* Actions */}
-        <div className="flex gap-1.5 pt-1">
-          <Button 
-            className="flex-1 btn-glow h-8 text-xs" 
-            size="sm"
-            onClick={handleBuy}
-          >
-            Comprar
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="shrink-0 h-8 w-8"
-            onClick={handleAddToCart}
-          >
-            <ShoppingCart className="h-3.5 w-3.5" />
-          </Button>
-        </div>
+        {/* Actions - Hide when sold out */}
+        {!isSoldOut && (
+          <div className="flex gap-1.5 pt-1">
+            <Button 
+              className="flex-1 btn-glow h-8 text-xs" 
+              size="sm"
+              onClick={handleBuy}
+            >
+              Comprar
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="shrink-0 h-8 w-8"
+              onClick={handleAddToCart}
+            >
+              <ShoppingCart className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
