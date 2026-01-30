@@ -264,6 +264,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          offer_name: string | null
           owner_id: string
           payment_id: string | null
           payment_status: string
@@ -279,6 +280,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          offer_name?: string | null
           owner_id: string
           payment_id?: string | null
           payment_status?: string
@@ -294,6 +296,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          offer_name?: string | null
           owner_id?: string
           payment_id?: string | null
           payment_status?: string

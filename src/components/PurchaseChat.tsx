@@ -59,9 +59,10 @@ interface PurchaseChatProps {
   purchaseId: string;
   productId: string | null;
   productName?: string;
+  offerName?: string | null;
 }
 
-const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps) => {
+const PurchaseChat = ({ purchaseId, productId, productName, offerName }: PurchaseChatProps) => {
   const { user } = useAuth();
   const { playNotificationSound } = useNotificationSound();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -190,20 +191,38 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
             if (productId) {
               const { data: product } = await supabase
                 .from('products')
-                .select('auto_chat_message')
+                .select('auto_chat_message, has_multiple_offers, offers')
                 .eq('id', productId)
                 .maybeSingle();
 
-              if (product?.auto_chat_message) {
-                await supabase
-                  .from('chat_messages')
-                  .insert({
-                    conversation_id: convId,
-                    content: product.auto_chat_message,
-                    sender_type: 'admin',
-                    sender_id: adminUserId,
-                    is_auto_message: true,
-                  });
+              if (product) {
+                let autoMessage: string | null = null;
+                
+                // If product has multiple offers and we have an offer name, find the specific message
+                if (product.has_multiple_offers && offerName && Array.isArray(product.offers)) {
+                  const offers = product.offers as Array<{ name: string; auto_chat_message?: string }>;
+                  const matchedOffer = offers.find((o) => o.name === offerName);
+                  if (matchedOffer?.auto_chat_message) {
+                    autoMessage = matchedOffer.auto_chat_message;
+                  }
+                }
+                
+                // Fallback to product-level message
+                if (!autoMessage && product.auto_chat_message) {
+                  autoMessage = product.auto_chat_message;
+                }
+
+                if (autoMessage) {
+                  await supabase
+                    .from('chat_messages')
+                    .insert({
+                      conversation_id: convId,
+                      content: autoMessage,
+                      sender_type: 'admin',
+                      sender_id: adminUserId,
+                      is_auto_message: true,
+                    });
+                }
               }
             }
           }
@@ -239,20 +258,38 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
           if (productId) {
             const { data: product } = await supabase
               .from('products')
-              .select('auto_chat_message')
+              .select('auto_chat_message, has_multiple_offers, offers')
               .eq('id', productId)
               .maybeSingle();
 
-            if (product?.auto_chat_message) {
-              await supabase
-                .from('chat_messages')
-                .insert({
-                  conversation_id: convId,
-                  content: product.auto_chat_message,
-                  sender_type: 'admin',
-                  sender_id: adminUserId,
-                  is_auto_message: true,
-                });
+            if (product) {
+              let autoMessage: string | null = null;
+              
+              // If product has multiple offers and we have an offer name, find the specific message
+              if (product.has_multiple_offers && offerName && Array.isArray(product.offers)) {
+                const offers = product.offers as Array<{ name: string; auto_chat_message?: string }>;
+                const matchedOffer = offers.find((o) => o.name === offerName);
+                if (matchedOffer?.auto_chat_message) {
+                  autoMessage = matchedOffer.auto_chat_message;
+                }
+              }
+              
+              // Fallback to product-level message
+              if (!autoMessage && product.auto_chat_message) {
+                autoMessage = product.auto_chat_message;
+              }
+
+              if (autoMessage) {
+                await supabase
+                  .from('chat_messages')
+                  .insert({
+                    conversation_id: convId,
+                    content: autoMessage,
+                    sender_type: 'admin',
+                    sender_id: adminUserId,
+                    is_auto_message: true,
+                  });
+              }
             }
           }
         }
@@ -265,7 +302,7 @@ const PurchaseChat = ({ purchaseId, productId, productName }: PurchaseChatProps)
     };
 
     initConversation();
-  }, [user, productId, purchaseId]);
+  }, [user, productId, purchaseId, offerName]);
 
   // Fetch messages
   useEffect(() => {

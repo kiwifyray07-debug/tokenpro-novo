@@ -187,6 +187,7 @@ const PurchaseDetails = () => {
               purchaseId={purchase.id} 
               productId={purchase.product_id}
               productName={purchase.product_name}
+              offerName={purchase.offer_name}
             />
           </CardContent>
         </Card>

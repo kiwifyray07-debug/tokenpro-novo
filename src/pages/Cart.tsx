@@ -176,6 +176,23 @@ const Cart = () => {
     setShowPixModal(true);
 
     try {
+      // Extract offer_name from product name if it contains " - " (format: "Product Name - Offer Name")
+      const itemsWithOffer = items.map(({ product, quantity }) => {
+        let offerName: string | null = null;
+        const nameParts = product.name.split(' - ');
+        if (nameParts.length > 1) {
+          offerName = nameParts[nameParts.length - 1];
+        }
+        return {
+          id: product.id,
+          name: product.name,
+          quantity,
+          price: product.price,
+          image: product.image,
+          offer_name: offerName,
+        };
+      });
+
       const { data, error } = await supabase.functions.invoke('create-pix-payment', {
         body: {
           amount: finalPrice,
@@ -183,13 +200,7 @@ const Cart = () => {
           email: customerEmail.trim(),
           name: customerName.trim(),
           userId: user.id,
-          items: items.map(({ product, quantity }) => ({
-            id: product.id,
-            name: product.name,
-            quantity,
-            price: product.price,
-            image: product.image,
-          })),
+          items: itemsWithOffer,
         },
       });
 
@@ -545,6 +556,13 @@ const Cart = () => {
       error={paymentError}
       productId={items[0]?.product.id}
       productName={items[0]?.product.name}
+      offerName={(() => {
+        // Extract offer name from product name if it contains " - "
+        const name = items[0]?.product.name;
+        if (!name) return null;
+        const parts = name.split(' - ');
+        return parts.length > 1 ? parts[parts.length - 1] : null;
+      })()}
     />
 
     {/* Register popup (when user tries to pay without account) */}

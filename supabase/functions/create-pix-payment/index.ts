@@ -12,6 +12,7 @@ interface PaymentItem {
   quantity: number;
   price: number;
   image?: string;
+  offer_name?: string;
 }
 
 interface PaymentRequest {
@@ -144,6 +145,7 @@ serve(async (req) => {
             total_price: item.price * item.quantity,
             payment_id: String(result.id),
             payment_status: result.status,
+            offer_name: item.offer_name || null,
           })
           .select('id')
           .single();

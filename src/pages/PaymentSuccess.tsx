@@ -63,7 +63,7 @@ const PaymentSuccess = () => {
   const [isCreatingChat, setIsCreatingChat] = useState(true);
   const [showContent, setShowContent] = useState(false);
 
-  const { purchaseIds, productId, productName } = location.state || {};
+  const { purchaseIds, productId, productName, offerName } = location.state || {};
 
   // Generate confetti particles
   const confettiParticles = useMemo(() => {
@@ -162,21 +162,39 @@ const PaymentSuccess = () => {
         if (productId) {
           const { data: product } = await supabase
             .from('products')
-            .select('auto_chat_message')
+            .select('auto_chat_message, has_multiple_offers, offers')
             .eq('id', productId)
             .maybeSingle();
 
-          if (product?.auto_chat_message) {
-            // Send auto message
-            await supabase
-              .from('chat_messages')
-              .insert({
-                conversation_id: newConv.id,
-                sender_id: adminUserId,
-                sender_type: 'admin',
-                content: product.auto_chat_message,
-                is_auto_message: true,
-              });
+          if (product) {
+            let autoMessage: string | null = null;
+            
+            // If product has multiple offers and we have an offer name, find the specific message
+            if (product.has_multiple_offers && offerName && Array.isArray(product.offers)) {
+              const offers = product.offers as Array<{ name: string; auto_chat_message?: string }>;
+              const matchedOffer = offers.find((o) => o.name === offerName);
+              if (matchedOffer?.auto_chat_message) {
+                autoMessage = matchedOffer.auto_chat_message;
+              }
+            }
+            
+            // Fallback to product-level message
+            if (!autoMessage && product.auto_chat_message) {
+              autoMessage = product.auto_chat_message;
+            }
+
+            if (autoMessage) {
+              // Send auto message
+              await supabase
+                .from('chat_messages')
+                .insert({
+                  conversation_id: newConv.id,
+                  sender_id: adminUserId,
+                  sender_type: 'admin',
+                  content: autoMessage,
+                  is_auto_message: true,
+                });
+            }
           }
         }
 
@@ -188,7 +206,7 @@ const PaymentSuccess = () => {
     };
 
     createConversation();
-  }, [user?.id, purchaseIds, productId]);
+  }, [user?.id, purchaseIds, productId, offerName]);
 
   // Countdown timer
   useEffect(() => {
