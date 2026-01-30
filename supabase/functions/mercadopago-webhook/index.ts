@@ -6,6 +6,13 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+interface Offer {
+  name: string;
+  price: number;
+  stock: number;
+  auto_chat_message?: string;
+}
+
 serve(async (req) => {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
@@ -99,7 +106,7 @@ serve(async (req) => {
       // SECURITY: Additional validation - check if payment amount matches
       const { data: existingPurchases } = await supabase
         .from('purchases')
-        .select('id, total_price, payment_status')
+        .select('id, total_price, payment_status, user_id, product_id, owner_id, offer_name, quantity')
         .eq('payment_id', String(paymentId));
 
       if (!existingPurchases || existingPurchases.length === 0) {
@@ -120,6 +127,12 @@ serve(async (req) => {
         // Log but still process - amounts might differ due to fees
       }
 
+      // IDEMPOTENCY: Check if any purchase was already approved
+      const wasAlreadyApproved = existingPurchases.some(p => p.payment_status === 'approved');
+      const isNewApproval = verifiedStatus === 'approved' && !wasAlreadyApproved;
+
+      console.log('Idempotency check:', { wasAlreadyApproved, isNewApproval, verifiedStatus });
+
       // Update all purchases with this payment_id using VERIFIED status
       const { data: updatedPurchases, error: updateError } = await supabase
         .from('purchases')
@@ -136,31 +149,160 @@ serve(async (req) => {
         console.log('Updated purchases with verified status:', verifiedStatus, updatedPurchases);
       }
 
-      // Send push notification for pending and approved payments
-      if ((verifiedStatus === 'pending' || verifiedStatus === 'approved') && updatedPurchases) {
+      // Process side effects ONLY on new approval (idempotency)
+      if (isNewApproval && updatedPurchases) {
+        console.log('Processing new approval - creating chats and updating stock');
+        
         for (const purchase of updatedPurchases) {
-          // Only update sold count and stock if payment is approved
-          if (verifiedStatus === 'approved' && purchase.product_id) {
-            // Get current product
+          // 1. Update sold count and stock for product
+          if (purchase.product_id) {
             const { data: product } = await supabase
               .from('products')
-              .select('sold, stock')
+              .select('sold, stock, auto_chat_message, has_multiple_offers, offers')
               .eq('id', purchase.product_id)
               .single();
 
             if (product) {
               // Update sold count and reduce stock
+              const updateData: { sold: number; stock: number; offers?: Offer[]; is_sold_out?: boolean } = {
+                sold: (product.sold || 0) + purchase.quantity,
+                stock: Math.max(0, (product.stock || 0) - purchase.quantity),
+              };
+
+              // For multi-offer products, also update the specific offer's stock
+              if (product.has_multiple_offers && purchase.offer_name && Array.isArray(product.offers)) {
+                const offers = product.offers as Offer[];
+                const updatedOffers = offers.map((offer: Offer) => {
+                  if (offer.name === purchase.offer_name) {
+                    return {
+                      ...offer,
+                      stock: Math.max(0, (offer.stock || 0) - purchase.quantity),
+                    };
+                  }
+                  return offer;
+                });
+                updateData.offers = updatedOffers;
+                
+                // Check if all offers are sold out
+                const allSoldOut = updatedOffers.every((o: Offer) => (o.stock || 0) <= 0);
+                if (allSoldOut) {
+                  updateData.is_sold_out = true;
+                }
+              }
+
               await supabase
                 .from('products')
-                .update({
-                  sold: (product.sold || 0) + purchase.quantity,
-                  stock: Math.max(0, (product.stock || 0) - purchase.quantity),
-                })
+                .update(updateData)
                 .eq('id', purchase.product_id);
+
+              console.log('Updated stock for product:', purchase.product_id);
+
+              // 2. Create chat conversation automatically
+              try {
+                // Upsert conversation (creates if doesn't exist, gets if exists)
+                const { data: conversation, error: convError } = await supabase
+                  .from('chat_conversations')
+                  .upsert({
+                    buyer_user_id: purchase.user_id,
+                    product_id: purchase.product_id,
+                    owner_id: purchase.owner_id,
+                    status: 'active',
+                    updated_at: new Date().toISOString(),
+                  }, { 
+                    onConflict: 'buyer_user_id,product_id,owner_id',
+                    ignoreDuplicates: false,
+                  })
+                  .select('id')
+                  .single();
+
+                if (convError) {
+                  console.error('Error creating conversation:', convError);
+                  continue;
+                }
+
+                console.log('Created/got conversation:', conversation?.id);
+
+                // 3. Check if auto message already exists for this conversation
+                const { data: existingMsg } = await supabase
+                  .from('chat_messages')
+                  .select('id')
+                  .eq('conversation_id', conversation.id)
+                  .eq('is_auto_message', true)
+                  .limit(1);
+
+                if (existingMsg && existingMsg.length > 0) {
+                  console.log('Auto message already exists for conversation:', conversation.id);
+                  continue;
+                }
+
+                // 4. Determine the correct auto message
+                let autoMessage: string | null = null;
+
+                if (product.has_multiple_offers && purchase.offer_name && Array.isArray(product.offers)) {
+                  // Try to find exact match first
+                  const offers = product.offers as Offer[];
+                  let offer = offers.find((o: Offer) => o.name === purchase.offer_name);
+                  
+                  // Fallback: case-insensitive match
+                  if (!offer) {
+                    offer = offers.find((o: Offer) => 
+                      o.name?.toLowerCase() === purchase.offer_name?.toLowerCase()
+                    );
+                  }
+                  
+                  // Fallback: partial match (contains)
+                  if (!offer && purchase.offer_name) {
+                    offer = offers.find((o: Offer) => 
+                      o.name?.toLowerCase().includes(purchase.offer_name?.toLowerCase()) ||
+                      purchase.offer_name?.toLowerCase().includes(o.name?.toLowerCase())
+                    );
+                  }
+                  
+                  if (offer && offer.auto_chat_message) {
+                    autoMessage = offer.auto_chat_message;
+                    console.log('Using offer-specific message for:', offer.name);
+                  }
+                }
+
+                // Fallback to product's default message
+                if (!autoMessage && product.auto_chat_message) {
+                  autoMessage = product.auto_chat_message;
+                  console.log('Using product default message');
+                }
+
+                // 5. Send auto message if we have one
+                if (autoMessage) {
+                  const { error: msgError } = await supabase
+                    .from('chat_messages')
+                    .insert({
+                      conversation_id: conversation.id,
+                      sender_id: purchase.owner_id,
+                      sender_type: 'admin',
+                      content: autoMessage,
+                      is_auto_message: true,
+                    });
+
+                  if (msgError) {
+                    console.error('Error sending auto message:', msgError);
+                  } else {
+                    console.log('Sent auto message for purchase:', purchase.id);
+                    
+                    // Update conversation's updated_at to show it at the top of the list
+                    await supabase
+                      .from('chat_conversations')
+                      .update({ updated_at: new Date().toISOString() })
+                      .eq('id', conversation.id);
+                  }
+                } else {
+                  console.log('No auto message configured for purchase:', purchase.id);
+                }
+              } catch (chatError) {
+                console.error('Error in chat creation flow:', chatError);
+              }
             }
           }
 
-          // Get buyer profile for notification
+          // 6. Get buyer profile for notification
           const { data: buyerProfile } = await supabase
             .from('profiles')
             .select('full_name, email')
@@ -168,7 +310,6 @@ serve(async (req) => {
             .single();
 
           // Send push notification for purchase completed
-          const notificationType = verifiedStatus === 'approved' ? 'purchase_completed' : 'pix_generated';
           try {
             await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
               method: 'POST',
@@ -177,7 +318,7 @@ serve(async (req) => {
                 'Authorization': `Bearer ${supabaseServiceKey}`,
               },
               body: JSON.stringify({
-                type: notificationType,
+                type: 'purchase_completed',
                 ownerId: purchase.owner_id,
                 data: {
                   productName: purchase.product_name,
@@ -188,7 +329,40 @@ serve(async (req) => {
                 },
               }),
             });
-            console.log(`Sent ${notificationType} notification for purchase ${purchase.id}`);
+            console.log('Sent purchase_completed notification for purchase:', purchase.id);
+          } catch (pushError) {
+            console.error('Error sending push notification:', pushError);
+          }
+        }
+      } else if (verifiedStatus === 'pending' && updatedPurchases) {
+        // Send pending notification
+        for (const purchase of updatedPurchases) {
+          const { data: buyerProfile } = await supabase
+            .from('profiles')
+            .select('full_name, email')
+            .eq('user_id', purchase.user_id)
+            .single();
+
+          try {
+            await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${supabaseServiceKey}`,
+              },
+              body: JSON.stringify({
+                type: 'pix_generated',
+                ownerId: purchase.owner_id,
+                data: {
+                  productName: purchase.product_name,
+                  buyerName: buyerProfile?.full_name,
+                  buyerEmail: buyerProfile?.email,
+                  amount: purchase.total_price,
+                  purchaseId: purchase.id,
+                },
+              }),
+            });
+            console.log('Sent pix_generated notification for purchase:', purchase.id);
           } catch (pushError) {
             console.error('Error sending push notification:', pushError);
           }
