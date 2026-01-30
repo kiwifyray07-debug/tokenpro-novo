@@ -130,46 +130,41 @@ const ProductDetails = () => {
         <div className="bg-card border border-border rounded-xl p-4 md:p-6 mb-4 md:mb-6">
           {/* Mobile Layout */}
           <div className="lg:hidden space-y-4">
-            {/* Image + Quick Info Row */}
-            <div className="flex gap-3">
-              {/* Small Image */}
-              <div className="w-28 h-28 flex-shrink-0 rounded-lg overflow-hidden bg-secondary relative">
-                <img
-                  src={product.image_url || '/placeholder.svg'}
-                  alt={product.name}
-                  className={`h-full w-full object-cover ${isSoldOut ? 'blur-[4px] grayscale-[30%] opacity-60' : ''}`}
-                />
-                {isSoldOut && (
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <Badge variant="destructive" className="text-[10px] font-bold px-2 py-0.5">
-                      ESGOTADO
-                    </Badge>
-                  </div>
+            {/* Large Image at Top */}
+            <div className="w-full aspect-[4/3] rounded-lg overflow-hidden bg-secondary relative">
+              <img
+                src={product.image_url || '/placeholder.svg'}
+                alt={product.name}
+                className={`h-full w-full object-cover ${isSoldOut ? 'blur-[4px] grayscale-[30%] opacity-60' : ''}`}
+              />
+              {isSoldOut && (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <Badge variant="destructive" className="text-sm font-bold px-4 py-1">
+                    ESGOTADO
+                  </Badge>
+                </div>
+              )}
+            </div>
+
+            {/* Product Info Below Image */}
+            <div className="space-y-2">
+              <div className="text-xs text-muted-foreground">+{product.sold} Vendidos</div>
+              <h1 className="text-base font-bold leading-tight">
+                {product.name}
+              </h1>
+              
+              <div className="flex items-center gap-2 flex-wrap">
+                {product.original_price && (
+                  <span className="text-muted-foreground line-through text-sm">
+                    R$ {Number(product.original_price).toFixed(2).replace('.', ',')}
+                  </span>
+                )}
+                {product.discount_percent && (
+                  <span className="text-primary font-semibold text-sm">-{product.discount_percent}%</span>
                 )}
               </div>
-              
-              {/* Info beside image */}
-              <div className="flex-1 min-w-0 flex flex-col justify-between">
-                <div>
-                  <div className="text-xs text-muted-foreground mb-1">+{product.sold} Vendidos</div>
-                  <h1 className="text-sm font-bold leading-tight line-clamp-2 mb-2">
-                    {product.name}
-                  </h1>
-                </div>
-                
-                <div className="flex items-center gap-2 flex-wrap">
-                  {product.original_price && (
-                    <span className="text-muted-foreground line-through text-xs">
-                      R$ {Number(product.original_price).toFixed(2).replace('.', ',')}
-                    </span>
-                  )}
-                  {product.discount_percent && (
-                    <span className="text-primary font-semibold text-xs">-{product.discount_percent}%</span>
-                  )}
-                </div>
-                <div className="text-xl font-bold whitespace-nowrap">
-                  {priceFormatted}
-                </div>
+              <div className="text-2xl font-bold">
+                {priceFormatted}
               </div>
             </div>
 
