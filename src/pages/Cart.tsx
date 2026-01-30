@@ -176,22 +176,15 @@ const Cart = () => {
     setShowPixModal(true);
 
     try {
-      // Extract offer_name from product name if it contains " - " (format: "Product Name - Offer Name")
-      const itemsWithOffer = items.map(({ product, quantity }) => {
-        let offerName: string | null = null;
-        const nameParts = product.name.split(' - ');
-        if (nameParts.length > 1) {
-          offerName = nameParts[nameParts.length - 1];
-        }
-        return {
-          id: product.id,
-          name: product.name,
-          quantity,
-          price: product.price,
-          image: product.image,
-          offer_name: offerName,
-        };
-      });
+      // Use the explicit offerName field from the product
+      const itemsWithOffer = items.map(({ product, quantity }) => ({
+        id: product.id,
+        name: product.name,
+        quantity,
+        price: product.price,
+        image: product.image,
+        offer_name: product.offerName || null,
+      }));
 
       const { data, error } = await supabase.functions.invoke('create-pix-payment', {
         body: {

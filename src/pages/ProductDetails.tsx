@@ -93,6 +93,7 @@ const ProductDetails = () => {
       stock: currentStock,
       sold: product.sold,
       instantDelivery: product.instant_delivery || false,
+      offerName: selectedOffer?.name || undefined,
     }, cartQuantity);
     toast.success('Produto adicionado ao carrinho!');
   };
@@ -119,6 +120,7 @@ const ProductDetails = () => {
       stock: currentStock,
       sold: product.sold,
       instantDelivery: product.instant_delivery || false,
+      offerName: selectedOffer?.name || undefined,
     }, cartQuantity);
     navigate('/cart');
   };
