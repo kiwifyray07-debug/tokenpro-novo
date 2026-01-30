@@ -142,19 +142,38 @@ const PaymentSuccess = () => {
           if (product?.owner_id) ownerId = product.owner_id;
         }
 
-        // Create new conversation
+        // Create new conversation using upsert to handle conflicts gracefully
         const { data: newConv, error: convError } = await supabase
           .from('chat_conversations')
-          .insert({
+          .upsert({
             buyer_user_id: user.id,
             product_id: productId || null,
             owner_id: ownerId,
             status: 'active',
+          }, {
+            onConflict: 'buyer_user_id,product_id,owner_id',
+            ignoreDuplicates: false,
           })
           .select('id')
           .single();
 
-        if (convError) throw convError;
+        if (convError) {
+          // If upsert failed, try to fetch existing conversation
+          const { data: existingAfterConflict } = await supabase
+            .from('chat_conversations')
+            .select('id')
+            .eq('buyer_user_id', user.id)
+            .eq('product_id', productId)
+            .eq('owner_id', ownerId)
+            .maybeSingle();
+          
+          if (existingAfterConflict) {
+            setConversationId(existingAfterConflict.id);
+            setIsCreatingChat(false);
+            return;
+          }
+          throw convError;
+        }
 
         setConversationId(newConv.id);
 
