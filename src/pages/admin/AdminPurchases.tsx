@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ArrowLeft, Search, User, Mail, Calendar, Package, CreditCard, RefreshCw, Trash2, Users, Shield, ShieldOff } from 'lucide-react';
+import { ArrowLeft, Search, User, Mail, Calendar, Package, CreditCard, RefreshCw, Trash2, Users, Shield, ShieldOff, Send } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
@@ -35,10 +35,12 @@ interface PurchaseWithProfile {
   payment_id: string | null;
   payment_status: string;
   created_at: string;
+  offer_name?: string | null;
   profile?: {
     full_name: string | null;
     email: string | null;
   } | null;
+  hasChat?: boolean;
 }
 
 interface UserProfile {
@@ -63,11 +65,12 @@ const AdminPurchases = () => {
   const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
   const [userToToggleAdmin, setUserToToggleAdmin] = useState<{ user: UserProfile; makeAdmin: boolean } | null>(null);
   const [activeTab, setActiveTab] = useState('payments');
+  const [sendingDelivery, setSendingDelivery] = useState<string | null>(null);
 
   // Check if current user is the master admin
   const isMasterAdmin = user?.id === MASTER_ADMIN_ID;
 
-  // Fetch purchases
+  // Fetch purchases with chat status
   const { data: purchases, isLoading, refetch } = useQuery({
     queryKey: ['admin-purchases'],
     queryFn: async () => {
@@ -78,6 +81,15 @@ const AdminPurchases = () => {
 
       if (error) throw error;
 
+      // Get all chat conversations for this owner
+      const { data: conversations } = await supabase
+        .from('chat_conversations')
+        .select('buyer_user_id, product_id');
+
+      const conversationSet = new Set(
+        (conversations || []).map(c => `${c.buyer_user_id}-${c.product_id}`)
+      );
+
       const enrichedPurchases = await Promise.all(
         (purchasesData || []).map(async (purchase) => {
           const { data: profile } = await supabase
@@ -86,9 +98,13 @@ const AdminPurchases = () => {
             .eq('user_id', purchase.user_id)
             .maybeSingle();
 
+          // Check if chat exists for this purchase
+          const hasChat = conversationSet.has(`${purchase.user_id}-${purchase.product_id}`);
+
           return {
             ...purchase,
             profile,
+            hasChat,
           };
         })
       );
@@ -125,6 +141,38 @@ const AdminPurchases = () => {
     },
     enabled: isAdmin && isMasterAdmin, // Only fetch for master admin
   });
+
+  // Send delivery mutation
+  const sendDeliveryMutation = useMutation({
+    mutationFn: async ({ purchaseId, forceResend }: { purchaseId: string; forceResend?: boolean }) => {
+      const { data, error } = await supabase.functions.invoke('send-purchase-delivery', {
+        body: { purchaseId, forceResend },
+      });
+
+      if (error) throw error;
+      if (!data.success && data.error) throw new Error(data.error);
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-purchases'] });
+      if (data.alreadyExists) {
+        toast.info('Mensagem já foi enviada anteriormente');
+      } else {
+        toast.success('Entrega enviada com sucesso!');
+      }
+      setSendingDelivery(null);
+    },
+    onError: (error: any) => {
+      console.error('Error sending delivery:', error);
+      toast.error(error.message || 'Erro ao enviar entrega');
+      setSendingDelivery(null);
+    },
+  });
+
+  const handleSendDelivery = (purchase: PurchaseWithProfile, forceResend = false) => {
+    setSendingDelivery(purchase.id);
+    sendDeliveryMutation.mutate({ purchaseId: purchase.id, forceResend });
+  };
 
   // Realtime subscription for purchases (new PIX payments and status changes)
   useEffect(() => {
@@ -745,21 +793,50 @@ const AdminPurchases = () => {
                           <h3 className="font-medium line-clamp-1">{purchase.product_name}</h3>
                           <p className="text-sm text-muted-foreground">
                             {purchase.quantity}x {formatPrice(Number(purchase.unit_price))}
+                            {purchase.offer_name && (
+                              <span className="ml-2 text-primary">({purchase.offer_name})</span>
+                            )}
                           </p>
                         </div>
                         <div className="text-right flex items-start gap-2">
                           <div>
                             <p className="font-bold text-primary">{formatPrice(Number(purchase.total_price))}</p>
-                            {getStatusBadge(purchase.payment_status)}
+                            <div className="flex items-center gap-1">
+                              {getStatusBadge(purchase.payment_status)}
+                              {purchase.payment_status === 'approved' && !purchase.hasChat && (
+                                <Badge className="bg-orange-500/20 text-orange-500 border-orange-500/30 text-xs">
+                                  Sem chat
+                                </Badge>
+                              )}
+                            </div>
                           </div>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                            onClick={() => handleDeletePurchaseClick(purchase)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          <div className="flex flex-col gap-1">
+                            {/* Send Delivery Button */}
+                            {purchase.payment_status === 'approved' && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-green-500 hover:text-green-600 hover:bg-green-500/10"
+                                onClick={() => handleSendDelivery(purchase, !purchase.hasChat)}
+                                disabled={sendingDelivery === purchase.id}
+                                title={purchase.hasChat ? "Reenviar entrega" : "Enviar entrega"}
+                              >
+                                {sendingDelivery === purchase.id ? (
+                                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-500"></div>
+                                ) : (
+                                  <Send className="h-4 w-4" />
+                                )}
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                              onClick={() => handleDeletePurchaseClick(purchase)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </div>
                       </div>
 

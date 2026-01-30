@@ -5,3 +5,9 @@ verify_jwt = false
 
 [functions.get-onesignal-config]
 verify_jwt = false
+
+[functions.mercadopago-webhook]
+verify_jwt = false
+
+[functions.send-purchase-delivery]
+verify_jwt = false
