@@ -1,114 +1,167 @@
 
-# Plano: Corrigir Mensagem Automática para Oferta Específica
+
+# Plano: Entrega Automática no Backend (Funciona Mesmo Offline)
 
 ## Problema Identificado
 
-Quando um cliente compra uma oferta específica (por exemplo, "Anual - 12M"), o sistema está enviando a mensagem automática da oferta errada ("Mensal - 30D").
+O sistema atual **depende do comprador estar online** para criar o chat e enviar a mensagem automática. Quando o cliente paga o PIX e fecha a página, o chat nunca é criado - por isso você não vê os clientes novos no painel de Chats.
 
-**Causa Raiz:**
-O código no Cart.tsx extrai o nome da oferta de forma incorreta:
-
-```javascript
-// Nome do produto no carrinho:
-"CONTAS CRUNCHYROLL BARATAS - 30D + ENTREGA AUTOMÁTICA - Anual - 12M"
-
-// Código atual (problemático):
-const nameParts = product.name.split(' - ');
-offerName = nameParts[nameParts.length - 1]; // Resulta em "12M" apenas
-```
-
-Depois, o PurchaseChat.tsx tenta encontrar a oferta onde `name === "12M"`, mas no banco a oferta está salva como `"Anual - 12M"`, então não encontra e usa o fallback errado.
+**Comprovação do problema:**
+- Valmir Caetano (Canva Pro) - compra aprovada às 21:58 - **SEM chat**
+- Milton (Spotify 3M) - compra aprovada às 21:50 - **SEM chat**
 
 ---
 
 ## Solução
 
-Adicionar um campo `offerName` explícito no tipo `Product` que será preenchido quando uma oferta específica for selecionada. Isso elimina a necessidade de extrair o nome da oferta do nome do produto.
+Mover **toda a lógica de criação de chat e envio de mensagem automática para o backend (webhook)**, que é executado automaticamente quando o pagamento é aprovado - **independente de você ou do cliente estar online**.
 
 ---
 
 ## Etapas de Implementação
 
-### 1. Atualizar o Tipo Product
-No arquivo `src/types/product.ts`:
-- Adicionar campo `offerName?: string` na interface Product
+### Etapa 1: Atualizar o Webhook de Pagamento
 
-### 2. Atualizar ProductDetails.tsx
-Quando adicionar ao carrinho com oferta selecionada:
-- Passar o `offerName` diretamente: `offerName: selectedOffer.name`
+Quando o Mercado Pago confirmar que o pagamento foi aprovado, o webhook vai:
 
-### 3. Atualizar Cart.tsx
-No `startPixPayment`:
-- Usar `product.offerName` diretamente em vez de tentar extrair do nome
-- Remover a lógica de split por " - "
+1. **Verificar se é uma transição real** (evitar duplicações se o webhook for chamado várias vezes)
+2. **Para cada compra aprovada:**
+   - Criar a conversa de chat automaticamente
+   - Buscar a mensagem automática correta (oferta específica ou fallback para produto)
+   - Enviar a mensagem no chat
+3. **Atualizar o estoque** (já faz hoje, mas vamos garantir que só acontece uma vez)
 
-### 4. Verificar PurchaseChat.tsx
-A lógica de match já está correta - ela busca `offers.find((o) => o.name === offerName)`. Com o `offerName` correto sendo passado, funcionará.
+### Etapa 2: Ferramenta de Emergência no Painel Admin
 
----
+Adicionar um botão "Enviar Entrega" em AdminPurchases para:
+- Criar chat manualmente para compras que ficaram sem
+- Reenviar a mensagem automática quando necessário
 
-## Detalhes Técnicos
+### Etapa 3: Criar Chat do Valmir e Milton
 
-### Arquivo: src/types/product.ts
-```text
-export interface Product {
-  id: string;
-  name: string;
-  description: string;
-  // ... campos existentes ...
-  offerName?: string;  // NOVO: Nome da oferta selecionada
-}
-```
-
-### Arquivo: src/pages/ProductDetails.tsx
-```text
-// Linha ~85 e ~111 - handleAddToCart e handleBuyNow
-addToCart({
-  id: product.id,
-  name: selectedOffer ? `${product.name} - ${selectedOffer.name}` : product.name,
-  // ... outros campos ...
-  offerName: selectedOffer?.name || undefined,  // NOVO
-}, cartQuantity);
-```
-
-### Arquivo: src/pages/Cart.tsx
-```text
-// Linha ~180-193 - startPixPayment
-const itemsWithOffer = items.map(({ product, quantity }) => {
-  return {
-    id: product.id,
-    name: product.name,
-    quantity,
-    price: product.price,
-    image: product.image,
-    offer_name: product.offerName || null,  // USA DIRETAMENTE
-  };
-});
-```
-
----
-
-## Fluxo Corrigido
-
-1. Usuário seleciona oferta "Anual - 12M" na página do produto
-2. Ao clicar em "Comprar", o produto é adicionado ao carrinho com `offerName: "Anual - 12M"`
-3. No checkout, o `offer_name: "Anual - 12M"` é enviado para criar a compra
-4. A compra é salva com `offer_name = "Anual - 12M"`
-5. No chat, o sistema busca `offers.find(o => o.name === "Anual - 12M")` e encontra a oferta correta
-6. A mensagem automática correta é enviada
+Após implementar, vamos executar a criação manual dos chats pendentes.
 
 ---
 
 ## Arquivos a Modificar
 
-1. `src/types/product.ts` - Adicionar campo offerName
-2. `src/pages/ProductDetails.tsx` - Passar offerName ao adicionar ao carrinho
-3. `src/pages/Cart.tsx` - Usar product.offerName diretamente
+| Arquivo | Alteração |
+|---------|-----------|
+| `supabase/functions/mercadopago-webhook/index.ts` | Adicionar criação de chat + mensagem automática |
+| `supabase/functions/send-purchase-delivery/index.ts` | **Novo** - Função para envio manual de entregas |
+| `supabase/config.toml` | Registrar a nova edge function |
+| `src/pages/admin/AdminPurchases.tsx` | Adicionar botão "Enviar Entrega" |
+
+---
+
+## Fluxo Corrigido
+
+```text
+Cliente paga PIX → Fecha a página
+           ↓
+Mercado Pago envia webhook → Backend processa
+           ↓
+Backend verifica status = "approved"
+           ↓
+1. Atualiza purchase para approved
+2. Cria chat_conversation automaticamente
+3. Busca mensagem automática (oferta específica ou produto)
+4. Insere chat_message com a entrega
+5. Atualiza estoque do produto
+           ↓
+Você abre o painel → Chat já está lá! ✓
+```
+
+---
+
+## Detalhes Técnicos
+
+### Webhook Mercadopago (mercadopago-webhook/index.ts)
+
+Após atualizar as compras para `approved`, adicionar:
+
+```typescript
+// Para cada compra aprovada, criar chat e enviar mensagem
+for (const purchase of updatedPurchases) {
+  if (verifiedStatus === 'approved' && wasNotApprovedBefore) {
+    // 1. Criar ou obter conversa existente
+    const { data: conversation } = await supabase
+      .from('chat_conversations')
+      .upsert({
+        buyer_user_id: purchase.user_id,
+        product_id: purchase.product_id,
+        owner_id: purchase.owner_id,
+        status: 'active'
+      }, { onConflict: 'buyer_user_id,product_id,owner_id' })
+      .select('id')
+      .single();
+
+    // 2. Verificar se já existe mensagem automática
+    const { data: existingMsg } = await supabase
+      .from('chat_messages')
+      .select('id')
+      .eq('conversation_id', conversation.id)
+      .eq('is_auto_message', true)
+      .limit(1);
+
+    if (!existingMsg?.length) {
+      // 3. Buscar mensagem automática correta
+      const { data: product } = await supabase
+        .from('products')
+        .select('auto_chat_message, has_multiple_offers, offers')
+        .eq('id', purchase.product_id)
+        .single();
+
+      let autoMessage = null;
+      
+      // Tentar oferta específica primeiro
+      if (product.has_multiple_offers && purchase.offer_name) {
+        const offer = product.offers?.find(o => o.name === purchase.offer_name);
+        autoMessage = offer?.auto_chat_message;
+      }
+      
+      // Fallback para mensagem do produto
+      if (!autoMessage) autoMessage = product.auto_chat_message;
+
+      // 4. Enviar mensagem
+      if (autoMessage) {
+        await supabase.from('chat_messages').insert({
+          conversation_id: conversation.id,
+          sender_id: purchase.owner_id,
+          sender_type: 'admin',
+          content: autoMessage,
+          is_auto_message: true
+        });
+      }
+    }
+  }
+}
+```
+
+### Nova Edge Function (send-purchase-delivery/index.ts)
+
+Permite criar chat e enviar mensagem manualmente para uma compra específica.
+
+### AdminPurchases.tsx
+
+Adicionar botão por compra aprovada:
+- Se não tem chat → "Enviar Entrega"
+- Se já tem chat → "Reenviar Mensagem"
 
 ---
 
 ## Resultado Esperado
 
-- Quando o cliente comprar a oferta "Anual - 12M", receberá a mensagem automática configurada para essa oferta
-- Quando comprar "Mensal - 30D", receberá a mensagem da oferta mensal
-- O sistema não dependerá mais de parsing do nome do produto
+1. **Entrega automática funciona 100%** - mesmo se cliente fechar a página ou você estiver offline
+2. **Você nunca mais perde um cliente** - o chat aparece automaticamente
+3. **Mensagem correta sempre** - usa oferta específica quando aplicável
+4. **Botão de emergência** - para casos que já passaram sem chat
+
+---
+
+## Ação Imediata (Após Aprovação)
+
+Criar chats e enviar mensagens para:
+- **Valmir Caetano** (Canva Pro) - mensagem com link do Canva
+- **Milton** (Spotify 3M) - mensagem com link do Spotify
+
