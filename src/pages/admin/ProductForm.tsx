@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import ChatConfigSection from '@/components/admin/ChatConfigSection';
 import CouponsSection from '@/components/admin/CouponsSection';
+import AccountsStockSection from '@/components/admin/AccountsStockSection';
 import { ImageCropModal } from '@/components/ImageCropModal';
 
 const ProductForm = () => {
@@ -536,6 +537,11 @@ const ProductForm = () => {
           </Card>
         )}
 
+        {/* Accounts Stock Section - Single Offer */}
+        {!formData.has_multiple_offers && isEditing && id && (
+          <AccountsStockSection productId={id} offerName={null} />
+        )}
+
         {/* Multiple Offers */}
         {formData.has_multiple_offers && (
           <Card className="bg-card border-border">
@@ -606,9 +612,14 @@ const ProductForm = () => {
                       rows={3}
                     />
                     <p className="text-xs text-muted-foreground mt-1">
-                      Esta mensagem será enviada no chat quando o comprador adquirir esta oferta
+                      Mensagem de fallback se não houver contas no estoque
                     </p>
                   </div>
+
+                  {/* Accounts Stock for this offer */}
+                  {isEditing && id && (
+                    <AccountsStockSection productId={id} offerName={offer.name} />
+                  )}
                 </div>
               ))}
 

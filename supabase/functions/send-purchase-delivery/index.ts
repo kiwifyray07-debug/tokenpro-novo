@@ -13,6 +13,11 @@ interface Offer {
   auto_chat_message?: string;
 }
 
+interface ProductAccount {
+  id: string;
+  content: string;
+}
+
 serve(async (req) => {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
@@ -186,46 +191,75 @@ serve(async (req) => {
       }
     }
 
-    // Determine the correct auto message
+    // Try to get an account from the stock first (NEW LOGIC)
     let autoMessage: string | null = null;
+    let usedAccountId: string | null = null;
 
-    if (product.has_multiple_offers && purchase.offer_name && Array.isArray(product.offers)) {
-      const offers = product.offers as Offer[];
-      
-      // Try exact match first
-      let offer = offers.find((o: Offer) => o.name === purchase.offer_name);
-      
-      // Fallback: case-insensitive match
-      if (!offer) {
-        offer = offers.find((o: Offer) => 
-          o.name?.toLowerCase() === purchase.offer_name?.toLowerCase()
-        );
-      }
-      
-      // Fallback: partial match
-      if (!offer && purchase.offer_name) {
-        offer = offers.find((o: Offer) => 
-          o.name?.toLowerCase().includes(purchase.offer_name?.toLowerCase()) ||
-          purchase.offer_name?.toLowerCase().includes(o.name?.toLowerCase())
-        );
-      }
-      
-      if (offer && offer.auto_chat_message) {
-        autoMessage = offer.auto_chat_message;
-        console.log('Using offer-specific message for:', offer.name);
-      }
+    // Build query for product_accounts
+    let accountQuery = supabase
+      .from('product_accounts')
+      .select('id, content')
+      .eq('product_id', purchase.product_id)
+      .eq('status', 'available')
+      .order('position', { ascending: true })
+      .limit(1);
+
+    // Filter by offer_name
+    if (product.has_multiple_offers && purchase.offer_name) {
+      accountQuery = accountQuery.eq('offer_name', purchase.offer_name);
+    } else {
+      accountQuery = accountQuery.is('offer_name', null);
     }
 
-    // Fallback to product's default message
-    if (!autoMessage && product.auto_chat_message) {
-      autoMessage = product.auto_chat_message;
-      console.log('Using product default message');
+    const { data: accountData, error: accountError } = await accountQuery.single();
+
+    if (!accountError && accountData) {
+      const account = accountData as ProductAccount;
+      autoMessage = account.content;
+      usedAccountId = account.id;
+      console.log('Found account in stock:', account.id);
+    } else {
+      console.log('No account in stock, using fallback message');
+      
+      // Fallback to offer-specific or product default message
+      if (product.has_multiple_offers && purchase.offer_name && Array.isArray(product.offers)) {
+        const offers = product.offers as Offer[];
+        
+        // Try exact match first
+        let offer = offers.find((o: Offer) => o.name === purchase.offer_name);
+        
+        // Fallback: case-insensitive match
+        if (!offer) {
+          offer = offers.find((o: Offer) => 
+            o.name?.toLowerCase() === purchase.offer_name?.toLowerCase()
+          );
+        }
+        
+        // Fallback: partial match
+        if (!offer && purchase.offer_name) {
+          offer = offers.find((o: Offer) => 
+            o.name?.toLowerCase().includes(purchase.offer_name?.toLowerCase()) ||
+            purchase.offer_name?.toLowerCase().includes(o.name?.toLowerCase())
+          );
+        }
+        
+        if (offer && offer.auto_chat_message) {
+          autoMessage = offer.auto_chat_message;
+          console.log('Using offer-specific fallback message for:', offer.name);
+        }
+      }
+
+      // Fallback to product's default message
+      if (!autoMessage && product.auto_chat_message) {
+        autoMessage = product.auto_chat_message;
+        console.log('Using product default fallback message');
+      }
     }
 
     if (!autoMessage) {
       return new Response(
         JSON.stringify({ 
-          error: 'Nenhuma mensagem automática configurada para este produto',
+          error: 'Nenhuma conta no estoque e nenhuma mensagem automática configurada para este produto',
           conversationId: conversationId,
         }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
@@ -251,6 +285,20 @@ serve(async (req) => {
       );
     }
 
+    // If we used an account from stock, delete it
+    if (usedAccountId) {
+      const { error: deleteError } = await supabase
+        .from('product_accounts')
+        .delete()
+        .eq('id', usedAccountId);
+
+      if (deleteError) {
+        console.error('Error deleting account from stock:', deleteError);
+      } else {
+        console.log('Account removed from stock:', usedAccountId);
+      }
+    }
+
     // Update conversation's updated_at
     await supabase
       .from('chat_conversations')
@@ -262,8 +310,11 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({ 
         success: true, 
-        message: 'Entrega enviada com sucesso!',
+        message: usedAccountId 
+          ? 'Conta do estoque enviada com sucesso!' 
+          : 'Entrega enviada com sucesso!',
         conversationId: conversationId,
+        usedStockAccount: !!usedAccountId,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     );
