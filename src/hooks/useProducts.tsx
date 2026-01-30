@@ -7,6 +7,7 @@ export interface ProductOffer {
   name: string;
   price: number;
   stock: number;
+  auto_chat_message?: string;
 }
 
 export interface ProductDB {

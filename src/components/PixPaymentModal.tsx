@@ -31,6 +31,7 @@ interface PixPaymentModalProps {
   error?: string | null;
   productId?: string;
   productName?: string;
+  offerName?: string | null;
 }
 
 const PixPaymentModal = ({ 
@@ -42,6 +43,7 @@ const PixPaymentModal = ({
   error = null,
   productId,
   productName,
+  offerName,
 }: PixPaymentModalProps) => {
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
@@ -87,6 +89,7 @@ const PixPaymentModal = ({
                 purchaseIds: paymentData.purchase_ids,
                 productId,
                 productName,
+                offerName,
               },
             });
           }, 1000);
@@ -95,7 +98,7 @@ const PixPaymentModal = ({
     } catch (error) {
       console.error('Error checking payment status:', error);
     }
-  }, [paymentData?.purchase_ids, navigate, productId, productName]);
+  }, [paymentData?.purchase_ids, navigate, productId, productName, offerName]);
 
   // Set up polling for payment status
   useEffect(() => {
@@ -126,6 +129,7 @@ const PixPaymentModal = ({
         purchaseIds: paymentData?.purchase_ids,
         productId,
         productName,
+        offerName,
       },
     });
   };

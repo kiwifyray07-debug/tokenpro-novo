@@ -140,7 +140,7 @@ const ProductForm = () => {
 
   // Add new offer
   const addOffer = () => {
-    setOffers([...offers, { name: '', price: 0, stock: 1 }]);
+    setOffers([...offers, { name: '', price: 0, stock: 1, auto_chat_message: '' }]);
     setOfferPriceDisplays([...offerPriceDisplays, '']);
   };
 
@@ -592,6 +592,21 @@ const ProductForm = () => {
                       />
                     </div>
                   </div>
+                  
+                  {/* Auto chat message per offer */}
+                  <div>
+                    <Label>Mensagem do Chat Pós-Compra</Label>
+                    <Textarea
+                      value={offer.auto_chat_message || ''}
+                      onChange={(e) => updateOffer(index, 'auto_chat_message', e.target.value)}
+                      placeholder="Mensagem automática para esta oferta..."
+                      className="bg-background mt-1 min-h-[80px]"
+                      rows={3}
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Esta mensagem será enviada no chat quando o comprador adquirir esta oferta
+                    </p>
+                  </div>
                 </div>
               ))}
 
@@ -617,12 +632,14 @@ const ProductForm = () => {
           </Card>
         )}
 
-        {/* Chat Configuration */}
-        <ChatConfigSection
-          autoChatMessage={formData.auto_chat_message || ''}
-          onAutoChatMessageChange={(value) => setFormData(prev => ({ ...prev, auto_chat_message: value }))}
-          productName={formData.name}
-        />
+        {/* Chat Configuration - Only show for single offer products */}
+        {!formData.has_multiple_offers && (
+          <ChatConfigSection
+            autoChatMessage={formData.auto_chat_message || ''}
+            onAutoChatMessageChange={(value) => setFormData(prev => ({ ...prev, auto_chat_message: value }))}
+            productName={formData.name}
+          />
+        )}
 
         {/* Coupons Section - Only show when editing */}
         {isEditing && id && (

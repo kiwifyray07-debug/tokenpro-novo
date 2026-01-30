@@ -14,6 +14,7 @@ export interface Purchase {
   payment_id: string | null;
   payment_status: string;
   owner_id: string;
+  offer_name: string | null;
   created_at: string;
   updated_at: string;
 }
