@@ -1,111 +1,96 @@
 
-# Plano: Botão "Estoque Esgotado" para Produtos
+# Plano: Layout Mobile com Imagem Grande no Topo
 
 ## Objetivo
-Adicionar uma opção manual para marcar um produto como "Estoque Esgotado", que vai:
-- Deixar a imagem do produto embaçada na vitrine
-- Remover os botões "Comprar" e "Adicionar ao Carrinho"
+Modificar o layout mobile da página de detalhes do produto para que a imagem fique grande no topo (ocupando toda a largura), com todas as informações (título, preço, descrição, botões) posicionadas abaixo da imagem.
 
 ---
 
-## Resumo das Mudanças
+## Mudança Visual
 
-O administrador poderá ativar/desativar manualmente a opção "Estoque Esgotado" no formulário de edição do produto. Quando ativo, o produto continuará visível na loja, mas com a imagem embaçada e sem botões de compra.
-
----
-
-## Etapas de Implementação
-
-### 1. Adicionar Campo no Banco de Dados
-Criar uma nova coluna `is_sold_out` na tabela `products`:
-- Tipo: BOOLEAN
-- Default: false
-
-### 2. Atualizar Interface do Produto
-Adicionar o campo `is_sold_out` nas interfaces TypeScript:
-- `ProductDB` em `useProducts.tsx`
-- `ProductInput` em `useProducts.tsx`
-
-### 3. Adicionar Toggle no Formulário de Produto
-No formulário de edição (`ProductForm.tsx`):
-- Adicionar um Switch "Estoque Esgotado"
-- Localização: Na seção de configurações, próximo ao "Produto Ativo"
-- Visual: Switch com label e descrição explicativa
-
-### 4. Modificar o Card do Produto
-No componente `ProductCard.tsx`:
-- Se `is_sold_out = true`:
-  - Aplicar filtro de blur e opacidade na imagem
-  - Adicionar badge "ESGOTADO" sobre a imagem
-  - Remover os botões "Comprar" e "Adicionar ao Carrinho"
-  - Manter o card clicável para ver detalhes
-
-### 5. Modificar a Página de Detalhes
-No componente `ProductDetails.tsx`:
-- Se `is_sold_out = true`:
-  - Aplicar efeito visual na imagem
-  - Ocultar/desabilitar botões de compra
-  - Mostrar mensagem "Produto Indisponível"
-
----
-
-## Detalhes Técnicos
-
-### Migração do Banco de Dados
+**Layout Atual (Mobile):**
 ```text
-ALTER TABLE public.products 
-ADD COLUMN is_sold_out BOOLEAN DEFAULT false;
+┌─────────────────────────────────┐
+│ [Img]  │ Título                 │
+│ 112px  │ Preço                  │
+│        │ +10 Vendidos           │
+└─────────────────────────────────┘
 ```
 
-### Interfaces Atualizadas
+**Novo Layout (Mobile):**
 ```text
-// ProductDB
-is_sold_out: boolean | null;
-
-// ProductInput
-is_sold_out?: boolean;
+┌─────────────────────────────────┐
+│                                 │
+│     [Imagem Grande 100%]        │
+│        aspect-[4/3]             │
+│                                 │
+├─────────────────────────────────┤
+│ +10 Vendidos                    │
+│ Título do Produto               │
+│ Preço Original   -15%           │
+│ R$ 2,00                         │
+│                                 │
+│ [Entrega Automática] 7 em estoque│
+│                                 │
+│ [Seletor de Oferta]             │
+│                                 │
+│ [Comprar]                [🛒]   │
+│                                 │
+│ Pagamento via [PIX]             │
+└─────────────────────────────────┘
 ```
-
-### Estilo do Card com Estoque Esgotado
-```text
-/* Imagem embaçada */
-.sold-out-image {
-  filter: blur(4px) grayscale(30%);
-  opacity: 0.6;
-}
-
-/* Badge de esgotado */
-.sold-out-badge {
-  position: absolute;
-  background: destructive;
-  color: white;
-  padding: 4px 12px;
-}
-```
-
-### Arquivos a Modificar
-- `src/hooks/useProducts.tsx` - Adicionar `is_sold_out` nas interfaces
-- `src/pages/admin/ProductForm.tsx` - Adicionar toggle no formulário
-- `src/components/ProductCard.tsx` - Aplicar efeitos visuais e ocultar botões
-- `src/pages/ProductDetails.tsx` - Desabilitar compra e mostrar status
-
-### Novo Campo no Formulário
-O toggle será adicionado na seção "Status do Produto":
-- Label: "Estoque Esgotado"
-- Descrição: "Quando ativo, o produto aparecerá como esgotado com imagem embaçada e sem botões de compra"
 
 ---
 
-## Experiência do Usuário
+## Implementação
 
-**Para o Administrador:**
-- No formulário de produto, terá um switch "Estoque Esgotado"
-- Pode ativar/desativar a qualquer momento
-- Independente do estoque numérico real
+### Arquivo a Modificar
+- `src/pages/ProductDetails.tsx`
 
-**Para o Comprador:**
-- Produto esgotado aparece com imagem embaçada/acinzentada
-- Badge "ESGOTADO" visível sobre a imagem
-- Não há botões de compra
-- Pode clicar para ver detalhes do produto
-- Na página de detalhes, verá mensagem de indisponibilidade
+### Alterações Específicas
+
+**Seção Mobile (linhas 131-262):**
+
+1. **Substituir layout lado-a-lado por layout empilhado**
+   - Remover o `flex gap-3` que coloca imagem ao lado do texto
+   - Usar `flex-col` para empilhar verticalmente
+
+2. **Imagem Grande no Topo**
+   - Remover `w-28 h-28 flex-shrink-0`
+   - Adicionar `w-full aspect-[4/3]` para ocupar largura total
+   - Manter os efeitos de blur/esgotado existentes
+
+3. **Informações Abaixo da Imagem**
+   - Mover vendidos, título, preço para seção separada abaixo da imagem
+   - Manter espaçamento adequado com `space-y-3` ou `space-y-4`
+
+4. **Estrutura Final:**
+   ```text
+   <div className="lg:hidden space-y-4">
+     {/* Imagem Grande */}
+     <div className="w-full aspect-[4/3] rounded-lg overflow-hidden bg-secondary relative">
+       <img ... className="h-full w-full object-cover" />
+       {/* Badge ESGOTADO se aplicável */}
+     </div>
+     
+     {/* Informações do Produto */}
+     <div className="space-y-2">
+       <div className="text-xs text-muted-foreground">+{sold} Vendidos</div>
+       <h1 className="text-base font-bold leading-tight">{name}</h1>
+       {/* Preço original e desconto */}
+       <div className="text-2xl font-bold">{price}</div>
+     </div>
+     
+     {/* Badges, Seletor, Botões - mantém como está */}
+   </div>
+   ```
+
+---
+
+## Resultado Esperado
+
+- No mobile, a imagem do produto ocupará toda a largura da tela
+- Aspecto da imagem será 4:3 (proporção da imagem do produto)
+- Todas as informações ficarão abaixo da imagem
+- O layout será similar à imagem de referência enviada
+- Desktop permanece inalterado
