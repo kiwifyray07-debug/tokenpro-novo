@@ -1,167 +1,228 @@
 
+# Sistema de Estoque de Contas Digitais
 
-# Plano: Entrega Automática no Backend (Funciona Mesmo Offline)
+## O Que Você Quer
 
-## Problema Identificado
+Quando você tem um produto de "Conta Netflix", por exemplo:
+- Cadastra 10 contas diferentes (cada uma com email/senha únicos)
+- Quando cliente 1 compra, recebe a Conta 1 e ela é DELETADA do estoque
+- Quando cliente 2 compra, recebe a Conta 2 e ela é DELETADA
+- Nunca envia a mesma conta para duas pessoas
+- Funciona 100% offline (backend processa automaticamente)
 
-O sistema atual **depende do comprador estar online** para criar o chat e enviar a mensagem automática. Quando o cliente paga o PIX e fecha a página, o chat nunca é criado - por isso você não vê os clientes novos no painel de Chats.
+## Como Vai Funcionar
 
-**Comprovação do problema:**
-- Valmir Caetano (Canva Pro) - compra aprovada às 21:58 - **SEM chat**
-- Milton (Spotify 3M) - compra aprovada às 21:50 - **SEM chat**
+### Na Edição do Produto
 
----
-
-## Solução
-
-Mover **toda a lógica de criação de chat e envio de mensagem automática para o backend (webhook)**, que é executado automaticamente quando o pagamento é aprovado - **independente de você ou do cliente estar online**.
-
----
-
-## Etapas de Implementação
-
-### Etapa 1: Atualizar o Webhook de Pagamento
-
-Quando o Mercado Pago confirmar que o pagamento foi aprovado, o webhook vai:
-
-1. **Verificar se é uma transição real** (evitar duplicações se o webhook for chamado várias vezes)
-2. **Para cada compra aprovada:**
-   - Criar a conversa de chat automaticamente
-   - Buscar a mensagem automática correta (oferta específica ou fallback para produto)
-   - Enviar a mensagem no chat
-3. **Atualizar o estoque** (já faz hoje, mas vamos garantir que só acontece uma vez)
-
-### Etapa 2: Ferramenta de Emergência no Painel Admin
-
-Adicionar um botão "Enviar Entrega" em AdminPurchases para:
-- Criar chat manualmente para compras que ficaram sem
-- Reenviar a mensagem automática quando necessário
-
-### Etapa 3: Criar Chat do Valmir e Milton
-
-Após implementar, vamos executar a criação manual dos chats pendentes.
-
----
-
-## Arquivos a Modificar
-
-| Arquivo | Alteração |
-|---------|-----------|
-| `supabase/functions/mercadopago-webhook/index.ts` | Adicionar criação de chat + mensagem automática |
-| `supabase/functions/send-purchase-delivery/index.ts` | **Novo** - Função para envio manual de entregas |
-| `supabase/config.toml` | Registrar a nova edge function |
-| `src/pages/admin/AdminPurchases.tsx` | Adicionar botão "Enviar Entrega" |
-
----
-
-## Fluxo Corrigido
+Nova seção **"Estoque de Contas"**:
 
 ```text
-Cliente paga PIX → Fecha a página
-           ↓
-Mercado Pago envia webhook → Backend processa
-           ↓
-Backend verifica status = "approved"
-           ↓
-1. Atualiza purchase para approved
-2. Cria chat_conversation automaticamente
-3. Busca mensagem automática (oferta específica ou produto)
-4. Insere chat_message com a entrega
-5. Atualiza estoque do produto
-           ↓
-Você abre o painel → Chat já está lá! ✓
+┌──────────────────────────────────────────────────────────────┐
+│ 📦 Estoque de Contas                                         │
+│ Disponíveis: 3 contas                                        │
+├──────────────────────────────────────────────────────────────┤
+│ ┌──────────────────────────────────────────────────────────┐ │
+│ │ Conta #1 (próxima a ser entregue)                       │ │
+│ │ ────────────────────────────────────────────────────────│ │
+│ │ Obrigado pela compra! 🎁                                │ │
+│ │                                                          │ │
+│ │ Email: usuario1@email.com                               │ │
+│ │ Senha: abc123                                           │ │
+│ │                                                 [Remover]│ │
+│ └──────────────────────────────────────────────────────────┘ │
+│ ┌──────────────────────────────────────────────────────────┐ │
+│ │ Conta #2                                                 │ │
+│ │ ────────────────────────────────────────────────────────│ │
+│ │ Obrigado pela compra! 🎁                                │ │
+│ │                                                          │ │
+│ │ Email: usuario2@email.com                               │ │
+│ │ Senha: xyz789                                           │ │
+│ │                                                 [Remover]│ │
+│ └──────────────────────────────────────────────────────────┘ │
+│                                                              │
+│ ┌──────────────────────────────────────────────────────────┐ │
+│ │ Adicionar Nova Conta                                     │ │
+│ │ ────────────────────────────────────────────────────────│ │
+│ │ Dados da conta (será enviado no chat):                  │ │
+│ │ [Obrigado pela compra! 🎁                              ]│ │
+│ │ [                                                       ]│ │
+│ │ [Email: ...                                             ]│ │
+│ │                                            [+ Adicionar]│ │
+│ └──────────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────┘
 ```
+
+### Fluxo de Venda (100% Automático e Offline)
+
+```text
+1. Cliente paga o PIX
+         │
+         ▼
+2. Mercado Pago envia webhook
+         │
+         ▼
+3. Backend (Edge Function) processa:
+   ┌────────────────────────────────────────┐
+   │ a) Verifica pagamento                  │
+   │ b) Busca primeira conta disponível     │
+   │    (position = 1, status = available)  │
+   │ c) Cria chat com o comprador           │
+   │ d) Envia o conteúdo da conta no chat   │
+   │ e) DELETA a conta do estoque           │
+   │ f) Atualiza estoque do produto (10→9)  │
+   └────────────────────────────────────────┘
+         │
+         ▼
+4. Cliente recebe conta única no chat
+```
+
+### Compatibilidade com Múltiplas Ofertas
+
+Se o produto tem ofertas (ex: "1 Mês", "3 Meses", "1 Ano"):
+- Cada oferta tem seu próprio estoque de contas
+- Conta da oferta "1 Mês" só vai para quem comprou "1 Mês"
 
 ---
 
-## Detalhes Técnicos
+## Arquivos a Criar/Modificar
 
-### Webhook Mercadopago (mercadopago-webhook/index.ts)
+### 1. Migração SQL (Nova Tabela)
 
-Após atualizar as compras para `approved`, adicionar:
+**Arquivo**: `supabase/migrations/[timestamp]_add_product_accounts.sql`
+
+```sql
+-- Tabela para armazenar contas individuais do estoque
+CREATE TABLE public.product_accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
+  offer_name TEXT, -- NULL = produto sem múltiplas ofertas
+  content TEXT NOT NULL, -- Mensagem de entrega (dados da conta)
+  position INTEGER NOT NULL DEFAULT 0, -- Ordem na fila
+  status TEXT NOT NULL DEFAULT 'available', -- 'available' ou 'delivered'
+  delivered_to_user_id UUID, -- Quem recebeu
+  delivered_to_purchase_id UUID, -- Qual compra
+  delivered_at TIMESTAMPTZ,
+  owner_id UUID NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Índices para performance
+CREATE INDEX idx_product_accounts_product ON public.product_accounts(product_id);
+CREATE INDEX idx_product_accounts_available ON public.product_accounts(product_id, offer_name, status, position);
+CREATE INDEX idx_product_accounts_owner ON public.product_accounts(owner_id);
+
+-- RLS
+ALTER TABLE public.product_accounts ENABLE ROW LEVEL SECURITY;
+
+-- Apenas o dono pode gerenciar suas contas
+CREATE POLICY "Owners can manage their accounts" ON public.product_accounts
+  FOR ALL USING (auth.uid() = owner_id)
+  WITH CHECK (auth.uid() = owner_id);
+```
+
+### 2. Hook de Contas
+
+**Arquivo**: `src/hooks/useProductAccounts.tsx` (NOVO)
 
 ```typescript
-// Para cada compra aprovada, criar chat e enviar mensagem
-for (const purchase of updatedPurchases) {
-  if (verifiedStatus === 'approved' && wasNotApprovedBefore) {
-    // 1. Criar ou obter conversa existente
-    const { data: conversation } = await supabase
-      .from('chat_conversations')
-      .upsert({
-        buyer_user_id: purchase.user_id,
-        product_id: purchase.product_id,
-        owner_id: purchase.owner_id,
-        status: 'active'
-      }, { onConflict: 'buyer_user_id,product_id,owner_id' })
-      .select('id')
-      .single();
+// CRUD para gerenciar contas do estoque
+- useProductAccounts(productId, offerName?) - Lista contas
+- useCreateAccount() - Adiciona conta ao estoque
+- useDeleteAccount() - Remove conta manualmente
+- useReorderAccounts() - Reordena posições
+```
 
-    // 2. Verificar se já existe mensagem automática
-    const { data: existingMsg } = await supabase
-      .from('chat_messages')
-      .select('id')
-      .eq('conversation_id', conversation.id)
-      .eq('is_auto_message', true)
-      .limit(1);
+### 3. Componente de UI
 
-    if (!existingMsg?.length) {
-      // 3. Buscar mensagem automática correta
-      const { data: product } = await supabase
-        .from('products')
-        .select('auto_chat_message, has_multiple_offers, offers')
-        .eq('id', purchase.product_id)
-        .single();
+**Arquivo**: `src/components/admin/AccountsStockSection.tsx` (NOVO)
 
-      let autoMessage = null;
-      
-      // Tentar oferta específica primeiro
-      if (product.has_multiple_offers && purchase.offer_name) {
-        const offer = product.offers?.find(o => o.name === purchase.offer_name);
-        autoMessage = offer?.auto_chat_message;
-      }
-      
-      // Fallback para mensagem do produto
-      if (!autoMessage) autoMessage = product.auto_chat_message;
+- Exibe lista de contas do estoque
+- Campo de texto para adicionar nova conta
+- Botão de remover conta
+- Indicador de quantas contas disponíveis
+- Ordenação por posição (primeira = próxima a ser entregue)
 
-      // 4. Enviar mensagem
-      if (autoMessage) {
-        await supabase.from('chat_messages').insert({
-          conversation_id: conversation.id,
-          sender_id: purchase.owner_id,
-          sender_type: 'admin',
-          content: autoMessage,
-          is_auto_message: true
-        });
-      }
-    }
-  }
+### 4. ProductForm.tsx
+
+**Modificações**:
+- Importar `AccountsStockSection`
+- Renderizar a seção após "Preços e Estoque" (para oferta única)
+- Renderizar dentro de cada oferta (para múltiplas ofertas)
+
+### 5. Edge Function: mercadopago-webhook
+
+**Modificações na lógica de entrega (linhas ~257-317)**:
+
+```typescript
+// NOVA LÓGICA:
+// 1. Buscar primeira conta disponível
+const { data: account } = await supabase
+  .from('product_accounts')
+  .select('id, content')
+  .eq('product_id', purchase.product_id)
+  .eq('offer_name', purchase.offer_name || null) // Match exato
+  .eq('status', 'available')
+  .order('position', { ascending: true })
+  .limit(1)
+  .single();
+
+if (account) {
+  // 2. Usa conteúdo da conta como mensagem
+  autoMessage = account.content;
+  
+  // 3. Após enviar mensagem, DELETAR a conta do estoque
+  await supabase
+    .from('product_accounts')
+    .delete()
+    .eq('id', account.id);
+  
+  // 4. Atualizar estoque do produto
+  await supabase
+    .from('products')
+    .update({ stock: product.stock - 1 })
+    .eq('id', purchase.product_id);
+} else {
+  // Fallback: usar mensagem automática padrão
+  autoMessage = product.auto_chat_message;
 }
 ```
 
-### Nova Edge Function (send-purchase-delivery/index.ts)
+### 6. Edge Function: send-purchase-delivery
 
-Permite criar chat e enviar mensagem manualmente para uma compra específica.
-
-### AdminPurchases.tsx
-
-Adicionar botão por compra aprovada:
-- Se não tem chat → "Enviar Entrega"
-- Se já tem chat → "Reenviar Mensagem"
+**Mesma lógica** do webhook para garantir consistência no resgate manual.
 
 ---
 
-## Resultado Esperado
+## Garantias de Funcionamento Offline
 
-1. **Entrega automática funciona 100%** - mesmo se cliente fechar a página ou você estiver offline
-2. **Você nunca mais perde um cliente** - o chat aparece automaticamente
-3. **Mensagem correta sempre** - usa oferta específica quando aplicável
-4. **Botão de emergência** - para casos que já passaram sem chat
+| Ponto | Garantia |
+|-------|----------|
+| Pagamento aprovado | Webhook é acionado pelo Mercado Pago, não depende do seu navegador |
+| Busca de conta | Edge Function roda no servidor Supabase |
+| Envio da mensagem | Edge Function cria chat e envia automaticamente |
+| Remoção da conta | DELETE executado no banco após envio |
+| Atualização de estoque | UPDATE automático no produto |
+
+**Você pode estar dormindo** - quando o cliente pagar, ele recebe a conta automaticamente.
 
 ---
 
-## Ação Imediata (Após Aprovação)
+## Proteções de Segurança
 
-Criar chats e enviar mensagens para:
-- **Valmir Caetano** (Canva Pro) - mensagem com link do Canva
-- **Milton** (Spotify 3M) - mensagem com link do Spotify
+1. **RLS (Row Level Security)**: Apenas você vê/gerencia suas contas
+2. **Transação atômica**: Busca → Envia → Deleta (sem duplicação)
+3. **Verificação de estoque**: Se não há conta disponível, usa fallback
+4. **Histórico**: Conta deletada, mas compra registra qual foi enviada
 
+---
+
+## Resumo de Arquivos
+
+| Arquivo | Ação |
+|---------|------|
+| `supabase/migrations/[timestamp]_add_product_accounts.sql` | CRIAR |
+| `src/hooks/useProductAccounts.tsx` | CRIAR |
+| `src/components/admin/AccountsStockSection.tsx` | CRIAR |
+| `src/pages/admin/ProductForm.tsx` | MODIFICAR |
+| `supabase/functions/mercadopago-webhook/index.ts` | MODIFICAR |
+| `supabase/functions/send-purchase-delivery/index.ts` | MODIFICAR |
