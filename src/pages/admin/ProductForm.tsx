@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import ChatConfigSection from '@/components/admin/ChatConfigSection';
 import CouponsSection from '@/components/admin/CouponsSection';
+import { ImageCropModal } from '@/components/ImageCropModal';
 
 const ProductForm = () => {
   const navigate = useNavigate();
@@ -43,6 +44,8 @@ const ProductForm = () => {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string>('');
   const [isUploading, setIsUploading] = useState(false);
+  const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [rawImageSrc, setRawImageSrc] = useState<string>('');
   
   // Price display values (formatted)
   const [priceDisplay, setPriceDisplay] = useState('');
@@ -187,13 +190,22 @@ const ProductForm = () => {
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      setImageFile(file);
       const reader = new FileReader();
       reader.onloadend = () => {
-        setImagePreview(reader.result as string);
+        setRawImageSrc(reader.result as string);
+        setCropModalOpen(true);
       };
       reader.readAsDataURL(file);
     }
+    // Reset input so same file can be selected again
+    e.target.value = '';
+  };
+
+  const handleCropComplete = (croppedBlob: Blob) => {
+    const file = new File([croppedBlob], 'cropped-image.jpg', { type: 'image/jpeg' });
+    setImageFile(file);
+    const previewUrl = URL.createObjectURL(croppedBlob);
+    setImagePreview(previewUrl);
   };
 
   const removeImage = () => {
@@ -322,6 +334,16 @@ const ProductForm = () => {
                 />
               </label>
             )}
+            
+            <ImageCropModal
+              open={cropModalOpen}
+              onClose={() => setCropModalOpen(false)}
+              imageSrc={rawImageSrc}
+              onCropComplete={handleCropComplete}
+              aspectRatio={3 / 2}
+              targetWidth={1536}
+              targetHeight={1024}
+            />
           </CardContent>
         </Card>
 
