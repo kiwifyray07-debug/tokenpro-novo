@@ -199,39 +199,58 @@ serve(async (req) => {
 
               // 2. Create chat conversation automatically
               try {
-                // Upsert conversation (creates if doesn't exist, gets if exists)
-                const { data: conversation, error: convError } = await supabase
+                // Try to insert new conversation, handle duplicate gracefully
+                let conversationId: string | null = null;
+                
+                const { data: insertedConv, error: insertError } = await supabase
                   .from('chat_conversations')
-                  .upsert({
+                  .insert({
                     buyer_user_id: purchase.user_id,
                     product_id: purchase.product_id,
                     owner_id: purchase.owner_id,
                     status: 'active',
-                    updated_at: new Date().toISOString(),
-                  }, { 
-                    onConflict: 'buyer_user_id,product_id,owner_id',
-                    ignoreDuplicates: false,
                   })
                   .select('id')
                   .single();
 
-                if (convError) {
-                  console.error('Error creating conversation:', convError);
+                if (insertError) {
+                  // Check if it's a unique constraint violation (conversation already exists)
+                  if (insertError.code === '23505') {
+                    console.log('Conversation already exists, fetching existing...');
+                    const { data: existingConv } = await supabase
+                      .from('chat_conversations')
+                      .select('id')
+                      .eq('buyer_user_id', purchase.user_id)
+                      .eq('product_id', purchase.product_id)
+                      .eq('owner_id', purchase.owner_id)
+                      .single();
+                    
+                    conversationId = existingConv?.id || null;
+                  } else {
+                    console.error('Error creating conversation:', insertError);
+                    continue;
+                  }
+                } else {
+                  conversationId = insertedConv?.id || null;
+                }
+
+                if (!conversationId) {
+                  console.error('Could not get conversation ID');
                   continue;
                 }
 
-                console.log('Created/got conversation:', conversation?.id);
+                console.log('Using conversation:', conversationId);
 
                 // 3. Check if auto message already exists for this conversation
                 const { data: existingMsg } = await supabase
                   .from('chat_messages')
                   .select('id')
-                  .eq('conversation_id', conversation.id)
+                  .eq('conversation_id', conversationId)
                   .eq('is_auto_message', true)
                   .limit(1);
 
                 if (existingMsg && existingMsg.length > 0) {
-                  console.log('Auto message already exists for conversation:', conversation.id);
+                  console.log('Auto message already exists for conversation:', conversationId);
                   continue;
                 }
 
@@ -275,7 +294,7 @@ serve(async (req) => {
                   const { error: msgError } = await supabase
                     .from('chat_messages')
                     .insert({
-                      conversation_id: conversation.id,
+                      conversation_id: conversationId,
                       sender_id: purchase.owner_id,
                       sender_type: 'admin',
                       content: autoMessage,
@@ -291,7 +310,7 @@ serve(async (req) => {
                     await supabase
                       .from('chat_conversations')
                       .update({ updated_at: new Date().toISOString() })
-                      .eq('id', conversation.id);
+                      .eq('id', conversationId);
                   }
                 } else {
                   console.log('No auto message configured for purchase:', purchase.id);

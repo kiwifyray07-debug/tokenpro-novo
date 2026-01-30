@@ -118,37 +118,58 @@ serve(async (req) => {
     }
 
     // Create or get existing conversation
-    const { data: conversation, error: convError } = await supabase
+    let conversationId: string | null = null;
+    
+    const { data: insertedConv, error: insertError } = await supabase
       .from('chat_conversations')
-      .upsert({
+      .insert({
         buyer_user_id: purchase.user_id,
         product_id: purchase.product_id,
         owner_id: purchase.owner_id,
         status: 'active',
-        updated_at: new Date().toISOString(),
-      }, { 
-        onConflict: 'buyer_user_id,product_id,owner_id',
-        ignoreDuplicates: false,
       })
       .select('id')
       .single();
 
-    if (convError) {
-      console.error('Error creating conversation:', convError);
+    if (insertError) {
+      // Check if it's a unique constraint violation (conversation already exists)
+      if (insertError.code === '23505') {
+        console.log('Conversation already exists, fetching existing...');
+        const { data: existingConv } = await supabase
+          .from('chat_conversations')
+          .select('id')
+          .eq('buyer_user_id', purchase.user_id)
+          .eq('product_id', purchase.product_id)
+          .eq('owner_id', purchase.owner_id)
+          .single();
+        
+        conversationId = existingConv?.id || null;
+      } else {
+        console.error('Error creating conversation:', insertError);
+        return new Response(
+          JSON.stringify({ error: 'Erro ao criar conversa: ' + insertError.message }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+        );
+      }
+    } else {
+      conversationId = insertedConv?.id || null;
+    }
+
+    if (!conversationId) {
       return new Response(
-        JSON.stringify({ error: 'Erro ao criar conversa: ' + convError.message }),
+        JSON.stringify({ error: 'Erro ao obter conversa' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
       );
     }
 
-    console.log('Conversation created/found:', conversation.id);
+    console.log('Conversation created/found:', conversationId);
 
     // Check if auto message already exists (unless forceResend)
     if (!forceResend) {
       const { data: existingMsg } = await supabase
         .from('chat_messages')
         .select('id')
-        .eq('conversation_id', conversation.id)
+        .eq('conversation_id', conversationId)
         .eq('is_auto_message', true)
         .limit(1);
 
@@ -157,7 +178,7 @@ serve(async (req) => {
           JSON.stringify({ 
             success: true, 
             message: 'Mensagem já foi enviada anteriormente',
-            conversationId: conversation.id,
+            conversationId: conversationId,
             alreadyExists: true,
           }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
@@ -205,7 +226,7 @@ serve(async (req) => {
       return new Response(
         JSON.stringify({ 
           error: 'Nenhuma mensagem automática configurada para este produto',
-          conversationId: conversation.id,
+          conversationId: conversationId,
         }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
       );
@@ -215,7 +236,7 @@ serve(async (req) => {
     const { error: msgError } = await supabase
       .from('chat_messages')
       .insert({
-        conversation_id: conversation.id,
+        conversation_id: conversationId,
         sender_id: purchase.owner_id,
         sender_type: 'admin',
         content: autoMessage,
@@ -234,7 +255,7 @@ serve(async (req) => {
     await supabase
       .from('chat_conversations')
       .update({ updated_at: new Date().toISOString() })
-      .eq('id', conversation.id);
+      .eq('id', conversationId);
 
     console.log('Delivery message sent successfully for purchase:', purchaseId);
 
@@ -242,7 +263,7 @@ serve(async (req) => {
       JSON.stringify({ 
         success: true, 
         message: 'Entrega enviada com sucesso!',
-        conversationId: conversation.id,
+        conversationId: conversationId,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     );
