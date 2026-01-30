@@ -149,6 +149,63 @@ export type Database = {
           },
         ]
       }
+      product_accounts: {
+        Row: {
+          content: string
+          created_at: string
+          delivered_at: string | null
+          delivered_to_purchase_id: string | null
+          delivered_to_user_id: string | null
+          id: string
+          offer_name: string | null
+          owner_id: string
+          position: number
+          product_id: string
+          status: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          delivered_at?: string | null
+          delivered_to_purchase_id?: string | null
+          delivered_to_user_id?: string | null
+          id?: string
+          offer_name?: string | null
+          owner_id: string
+          position?: number
+          product_id: string
+          status?: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          delivered_at?: string | null
+          delivered_to_purchase_id?: string | null
+          delivered_to_user_id?: string | null
+          id?: string
+          offer_name?: string | null
+          owner_id?: string
+          position?: number
+          product_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_accounts_delivered_to_purchase_id_fkey"
+            columns: ["delivered_to_purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_accounts_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       products: {
         Row: {
           auto_chat_message: string | null
