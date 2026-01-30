@@ -327,7 +327,7 @@ const AdminChats = () => {
   return (
     <div className="h-screen bg-background flex flex-col md:flex-row overflow-hidden">
       {/* Conversations List - Hidden on mobile when chat is open */}
-      <div className={`w-full flex flex-col ${showChatView ? 'hidden md:flex' : 'flex'} md:w-80 md:max-w-[320px] md:flex-shrink-0 md:border-r md:border-border`}>
+      <div className={`w-full h-full flex flex-col overflow-hidden ${showChatView ? 'hidden md:flex' : 'flex'} md:w-80 md:max-w-[320px] md:flex-shrink-0 md:border-r md:border-border`}>
         {/* Header */}
         <div className="bg-card border-b border-border px-4 py-3 flex-shrink-0">
           <div className="flex items-center gap-4">
@@ -362,7 +362,7 @@ const AdminChats = () => {
         </div>
         
         {/* Conversations List */}
-        <ScrollArea className="flex-1 bg-card">
+        <ScrollArea className="flex-1 min-h-0 bg-card">
           {conversationsLoading ? (
             <div className="flex items-center justify-center h-32">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
