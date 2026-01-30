@@ -238,21 +238,41 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
             if (product?.owner_id) ownerId = product.owner_id;
           }
 
-          // Create new conversation
+          // Create new conversation using upsert to avoid duplicates
           const { data: newConv, error: createError } = await supabase
             .from('chat_conversations')
-            .insert({
+            .upsert({
               buyer_user_id: user.id,
               product_id: productId,
               owner_id: ownerId,
               status: 'active',
+            }, {
+              onConflict: 'buyer_user_id,product_id,owner_id',
+              ignoreDuplicates: false,
             })
             .select('id')
             .single();
 
-          if (createError) throw createError;
-          convId = newConv.id;
-          setConversationId(convId);
+          if (createError) {
+            // If upsert failed due to conflict, fetch the existing conversation
+            const { data: existingAfterConflict } = await supabase
+              .from('chat_conversations')
+              .select('id')
+              .eq('buyer_user_id', user.id)
+              .eq('product_id', productId)
+              .eq('owner_id', ownerId)
+              .maybeSingle();
+            
+            if (existingAfterConflict) {
+              convId = existingAfterConflict.id;
+              setConversationId(convId);
+            } else {
+              throw createError;
+            }
+          } else {
+            convId = newConv.id;
+            setConversationId(convId);
+          }
 
           // Send auto message for new conversation
           if (productId) {
