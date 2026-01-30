@@ -1,41 +1,51 @@
 
-# Plano: Mensagem de Chat Automático por Oferta
+# Plano: Botão "Estoque Esgotado" para Produtos
 
 ## Objetivo
-Permitir que cada oferta de um produto tenha sua própria mensagem automática de chat pós-compra, em vez de uma mensagem única para todo o produto.
+Adicionar uma opção manual para marcar um produto como "Estoque Esgotado", que vai:
+- Deixar a imagem do produto embaçada na vitrine
+- Remover os botões "Comprar" e "Adicionar ao Carrinho"
 
 ---
 
 ## Resumo das Mudanças
 
-Quando um produto tem múltiplas ofertas, cada oferta poderá ter sua própria mensagem de chat. O sistema identificará qual oferta foi comprada e enviará a mensagem correspondente no chat pós-compra.
+O administrador poderá ativar/desativar manualmente a opção "Estoque Esgotado" no formulário de edição do produto. Quando ativo, o produto continuará visível na loja, mas com a imagem embaçada e sem botões de compra.
 
 ---
 
 ## Etapas de Implementação
 
-### 1. Atualizar a Estrutura de Ofertas
-Adicionar o campo `auto_chat_message` na estrutura de cada oferta:
-- Antes: `{ name, price, stock }`
-- Depois: `{ name, price, stock, auto_chat_message }`
+### 1. Adicionar Campo no Banco de Dados
+Criar uma nova coluna `is_sold_out` na tabela `products`:
+- Tipo: BOOLEAN
+- Default: false
 
-### 2. Adicionar Campo na Tabela de Compras
-Criar uma coluna `offer_name` na tabela `purchases` para identificar qual oferta foi comprada.
+### 2. Atualizar Interface do Produto
+Adicionar o campo `is_sold_out` nas interfaces TypeScript:
+- `ProductDB` em `useProducts.tsx`
+- `ProductInput` em `useProducts.tsx`
 
-### 3. Atualizar o Formulário de Produto
-- Quando "Múltiplas Ofertas" estiver ativo, exibir um campo de texto para mensagem automática em cada oferta
-- Remover ou esconder o campo de mensagem global quando há múltiplas ofertas
-- Adicionar preview de chat para cada oferta
+### 3. Adicionar Toggle no Formulário de Produto
+No formulário de edição (`ProductForm.tsx`):
+- Adicionar um Switch "Estoque Esgotado"
+- Localização: Na seção de configurações, próximo ao "Produto Ativo"
+- Visual: Switch com label e descrição explicativa
 
-### 4. Passar a Oferta na Compra
-Modificar o fluxo de carrinho e pagamento para incluir o nome da oferta:
-- `ProductDetails.tsx`: já inclui nome da oferta no nome do produto
-- `Cart.tsx`: enviar informação da oferta para a edge function
-- `create-pix-payment`: salvar `offer_name` na compra
+### 4. Modificar o Card do Produto
+No componente `ProductCard.tsx`:
+- Se `is_sold_out = true`:
+  - Aplicar filtro de blur e opacidade na imagem
+  - Adicionar badge "ESGOTADO" sobre a imagem
+  - Remover os botões "Comprar" e "Adicionar ao Carrinho"
+  - Manter o card clicável para ver detalhes
 
-### 5. Buscar Mensagem Correta no Chat
-Modificar a lógica que envia a mensagem automática:
-- `PaymentSuccess.tsx` e `PurchaseChat.tsx`: buscar a mensagem da oferta específica baseando-se no `product_name` ou `offer_name` da compra
+### 5. Modificar a Página de Detalhes
+No componente `ProductDetails.tsx`:
+- Se `is_sold_out = true`:
+  - Aplicar efeito visual na imagem
+  - Ocultar/desabilitar botões de compra
+  - Mostrar mensagem "Produto Indisponível"
 
 ---
 
@@ -43,50 +53,59 @@ Modificar a lógica que envia a mensagem automática:
 
 ### Migração do Banco de Dados
 ```text
-ALTER TABLE purchases 
-ADD COLUMN offer_name TEXT DEFAULT NULL;
+ALTER TABLE public.products 
+ADD COLUMN is_sold_out BOOLEAN DEFAULT false;
 ```
 
-### Estrutura ProductOffer Atualizada
+### Interfaces Atualizadas
 ```text
-interface ProductOffer {
-  name: string;
-  price: number;
-  stock: number;
-  auto_chat_message?: string;  // NOVO
+// ProductDB
+is_sold_out: boolean | null;
+
+// ProductInput
+is_sold_out?: boolean;
+```
+
+### Estilo do Card com Estoque Esgotado
+```text
+/* Imagem embaçada */
+.sold-out-image {
+  filter: blur(4px) grayscale(30%);
+  opacity: 0.6;
+}
+
+/* Badge de esgotado */
+.sold-out-badge {
+  position: absolute;
+  background: destructive;
+  color: white;
+  padding: 4px 12px;
 }
 ```
 
-### Lógica de Seleção da Mensagem
-```text
-1. Buscar produto com ofertas
-2. Se has_multiple_offers = true:
-   - Identificar oferta pelo nome (purchase.offer_name ou extraído do product_name)
-   - Usar auto_chat_message da oferta
-3. Senão:
-   - Usar auto_chat_message do produto
-```
-
 ### Arquivos a Modificar
-- `src/hooks/useProducts.tsx` - Atualizar interface ProductOffer
-- `src/pages/admin/ProductForm.tsx` - Adicionar campo de mensagem por oferta
-- `src/components/admin/ChatConfigSection.tsx` - Adaptar para suportar múltiplas mensagens
-- `src/pages/Cart.tsx` - Incluir offer_name nos dados de pagamento
-- `supabase/functions/create-pix-payment/index.ts` - Salvar offer_name
-- `src/pages/PaymentSuccess.tsx` - Buscar mensagem da oferta correta
-- `src/components/PurchaseChat.tsx` - Buscar mensagem da oferta correta
+- `src/hooks/useProducts.tsx` - Adicionar `is_sold_out` nas interfaces
+- `src/pages/admin/ProductForm.tsx` - Adicionar toggle no formulário
+- `src/components/ProductCard.tsx` - Aplicar efeitos visuais e ocultar botões
+- `src/pages/ProductDetails.tsx` - Desabilitar compra e mostrar status
 
-### Arquivos Novos
-Nenhum arquivo novo necessário
+### Novo Campo no Formulário
+O toggle será adicionado na seção "Status do Produto":
+- Label: "Estoque Esgotado"
+- Descrição: "Quando ativo, o produto aparecerá como esgotado com imagem embaçada e sem botões de compra"
 
 ---
 
 ## Experiência do Usuário
 
-**Para o Administrador (no formulário de produto):**
-- Ao ativar "Múltiplas Ofertas", cada oferta terá seu próprio campo de "Mensagem Automática do Chat"
-- Preview do chat mostrará a mensagem da primeira oferta ou da selecionada
+**Para o Administrador:**
+- No formulário de produto, terá um switch "Estoque Esgotado"
+- Pode ativar/desativar a qualquer momento
+- Independente do estoque numérico real
 
 **Para o Comprador:**
-- Após pagar, receberá a mensagem específica da oferta que comprou
-- Se comprou "Oferta 2", verá a mensagem configurada para "Oferta 2"
+- Produto esgotado aparece com imagem embaçada/acinzentada
+- Badge "ESGOTADO" visível sobre a imagem
+- Não há botões de compra
+- Pode clicar para ver detalhes do produto
+- Na página de detalhes, verá mensagem de indisponibilidade
