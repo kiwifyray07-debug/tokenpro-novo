@@ -170,6 +170,40 @@ export function useDeleteAccount() {
   });
 }
 
+// Update an existing account's content
+export function useUpdateAccount() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ accountId, content, productId }: { 
+      accountId: string; 
+      content: string; 
+      productId: string;
+    }) => {
+      const { error } = await supabase
+        .from('product_accounts')
+        .update({ content })
+        .eq('id', accountId);
+
+      if (error) {
+        console.error('Error updating account:', error);
+        throw error;
+      }
+
+      return { accountId, productId };
+    },
+    onSuccess: (result) => {
+      toast.success('Conta atualizada');
+      queryClient.invalidateQueries({ queryKey: ['product-accounts', result.productId] });
+      queryClient.invalidateQueries({ queryKey: ['all-product-accounts', result.productId] });
+    },
+    onError: (error) => {
+      console.error('Error updating account:', error);
+      toast.error('Erro ao atualizar conta');
+    },
+  });
+}
+
 // Bulk create accounts (for importing multiple at once)
 export function useBulkCreateAccounts() {
   const queryClient = useQueryClient();

@@ -178,54 +178,8 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
         if (existingConv) {
           convId = existingConv.id;
           setConversationId(convId);
-          
-          // Check if conversation has any messages, if not, send auto message
-          const { data: existingMessages } = await supabase
-            .from('chat_messages')
-            .select('id')
-            .eq('conversation_id', convId)
-            .limit(1);
-
-          if (!existingMessages || existingMessages.length === 0) {
-            // No messages yet, send auto message if product has one
-            if (productId) {
-              const { data: product } = await supabase
-                .from('products')
-                .select('auto_chat_message, has_multiple_offers, offers')
-                .eq('id', productId)
-                .maybeSingle();
-
-              if (product) {
-                let autoMessage: string | null = null;
-                
-                // If product has multiple offers and we have an offer name, find the specific message
-                if (product.has_multiple_offers && offerName && Array.isArray(product.offers)) {
-                  const offers = product.offers as Array<{ name: string; auto_chat_message?: string }>;
-                  const matchedOffer = offers.find((o) => o.name === offerName);
-                  if (matchedOffer?.auto_chat_message) {
-                    autoMessage = matchedOffer.auto_chat_message;
-                  }
-                }
-                
-                // Fallback to product-level message
-                if (!autoMessage && product.auto_chat_message) {
-                  autoMessage = product.auto_chat_message;
-                }
-
-                if (autoMessage) {
-                  await supabase
-                    .from('chat_messages')
-                    .insert({
-                      conversation_id: convId,
-                      content: autoMessage,
-                      sender_type: 'admin',
-                      sender_id: adminUserId,
-                      is_auto_message: true,
-                    });
-                }
-              }
-            }
-          }
+          // Messages are loaded from the database, no auto-sending from frontend
+          // The webhook handles all automated delivery messages
         } else {
           // Buscar o owner_id do produto
           let ownerId = adminUserId;
@@ -273,45 +227,7 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
             convId = newConv.id;
             setConversationId(convId);
           }
-
-          // Send auto message for new conversation
-          if (productId) {
-            const { data: product } = await supabase
-              .from('products')
-              .select('auto_chat_message, has_multiple_offers, offers')
-              .eq('id', productId)
-              .maybeSingle();
-
-            if (product) {
-              let autoMessage: string | null = null;
-              
-              // If product has multiple offers and we have an offer name, find the specific message
-              if (product.has_multiple_offers && offerName && Array.isArray(product.offers)) {
-                const offers = product.offers as Array<{ name: string; auto_chat_message?: string }>;
-                const matchedOffer = offers.find((o) => o.name === offerName);
-                if (matchedOffer?.auto_chat_message) {
-                  autoMessage = matchedOffer.auto_chat_message;
-                }
-              }
-              
-              // Fallback to product-level message
-              if (!autoMessage && product.auto_chat_message) {
-                autoMessage = product.auto_chat_message;
-              }
-
-              if (autoMessage) {
-                await supabase
-                  .from('chat_messages')
-                  .insert({
-                    conversation_id: convId,
-                    content: autoMessage,
-                    sender_type: 'admin',
-                    sender_id: adminUserId,
-                    is_auto_message: true,
-                  });
-              }
-            }
-          }
+          // No auto-message sending here - webhook handles all automated delivery
         }
       } catch (error) {
         console.error('Error initializing conversation:', error);
