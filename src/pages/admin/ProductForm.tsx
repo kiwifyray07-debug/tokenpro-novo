@@ -6,6 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useProduct, useCreateProduct, useUpdateProduct, uploadProductImage, ProductInput, ProductOffer } from '@/hooks/useProducts';
 import { useAuth } from '@/hooks/useAuth';
 import { useEffect, useState, useRef } from 'react';
@@ -13,6 +14,7 @@ import { toast } from 'sonner';
 import CouponsSection from '@/components/admin/CouponsSection';
 import AccountsStockSection from '@/components/admin/AccountsStockSection';
 import { ImageCropModal } from '@/components/ImageCropModal';
+import { PRODUCT_CATEGORIES } from '@/constants/categories';
 
 const ProductForm = () => {
   const navigate = useNavigate();
@@ -32,7 +34,7 @@ const ProductForm = () => {
     discount_percent: undefined,
     image_url: '',
     video_url: '',
-    category: 'Geral',
+    category: 'outros',
     stock: 0,
     instant_delivery: false,
     is_active: true,
@@ -367,6 +369,28 @@ const ProductForm = () => {
                 className="bg-secondary mt-1"
                 required
               />
+            </div>
+
+            <div>
+              <Label htmlFor="category">Categoria *</Label>
+              <Select
+                value={formData.category}
+                onValueChange={(value) => setFormData(prev => ({ ...prev, category: value }))}
+              >
+                <SelectTrigger className="bg-secondary mt-1">
+                  <SelectValue placeholder="Selecione uma categoria" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRODUCT_CATEGORIES.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>
+                      <span className="flex items-center gap-2">
+                        <span>{category.icon}</span>
+                        <span>{category.name}</span>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div>
