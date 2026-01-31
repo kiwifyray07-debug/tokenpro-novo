@@ -213,6 +213,7 @@ serve(async (req) => {
                     buyer_user_id: purchase.user_id,
                     product_id: purchase.product_id,
                     owner_id: purchase.owner_id,
+                    purchase_id: purchase.id,
                     status: 'active',
                   })
                   .select('id')
@@ -221,13 +222,11 @@ serve(async (req) => {
                 if (insertError) {
                   // Check if it's a unique constraint violation (conversation already exists)
                   if (insertError.code === '23505') {
-                    console.log('Conversation already exists, fetching existing...');
+                    console.log('Conversation already exists for this purchase, fetching existing...');
                     const { data: existingConv } = await supabase
                       .from('chat_conversations')
                       .select('id')
-                      .eq('buyer_user_id', purchase.user_id)
-                      .eq('product_id', purchase.product_id)
-                      .eq('owner_id', purchase.owner_id)
+                      .eq('purchase_id', purchase.id)
                       .single();
                     
                     conversationId = existingConv?.id || null;
