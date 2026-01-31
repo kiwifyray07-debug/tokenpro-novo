@@ -259,6 +259,13 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
       });
 
       if (error) throw error;
+
+      // Atualizar updated_at para mover conversa para o topo da lista
+      await supabase
+        .from('chat_conversations')
+        .update({ updated_at: new Date().toISOString() })
+        .eq('id', conversationId);
+
       setNewMessage('');
 
       // Send push notification to owner
