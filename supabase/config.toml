@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.send-purchase-delivery]
 verify_jwt = false
+
+[functions.send-sale-email]
+verify_jwt = false
