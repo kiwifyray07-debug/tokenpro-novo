@@ -74,6 +74,23 @@ const ProductForm = () => {
     }
   }, [isAdmin, authLoading, user, navigate]);
 
+  // Navegação "segura" para evitar o bug raro onde a URL muda mas a UI não re-renderiza.
+  // Sem guard global (performance): só aplica fallback quando o problema acontece neste fluxo.
+  const goToAdminProducts = (options?: { replace?: boolean }) => {
+    navigate('/admin/products', { replace: options?.replace });
+
+    // Fallback: se a URL já virou /admin/products mas ainda estamos na tela de formulário,
+    // forçamos reload (corrige a dessincronização sem impactar o app inteiro).
+    window.setTimeout(() => {
+      const title = document.querySelector('main h1')?.textContent || '';
+      const stillOnForm = title.includes('Editar Produto') || title.includes('Novo Produto');
+      const urlIsTarget = window.location.pathname === '/admin/products';
+      if (stillOnForm && urlIsTarget) {
+        window.location.reload();
+      }
+    }, 150);
+  };
+
   useEffect(() => {
     if (isEditing && existingProduct) {
       setFormData({
@@ -334,7 +351,7 @@ const ProductForm = () => {
         await createProduct.mutateAsync(productData);
       }
 
-      navigate('/admin/products');
+       goToAdminProducts();
     } catch (error) {
       console.error('Error saving product:', error);
     } finally {
@@ -345,7 +362,7 @@ const ProductForm = () => {
   return (
     <main className="container py-8 animate-fade-in max-w-3xl">
       <div className="flex items-center gap-4 mb-8">
-        <Button variant="ghost" size="icon" onClick={() => navigate('/admin/products')}>
+        <Button type="button" variant="ghost" size="icon" onClick={() => goToAdminProducts()}>
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <div>
@@ -799,7 +816,7 @@ const ProductForm = () => {
           <Button
             type="button"
             variant="outline"
-            onClick={() => navigate('/admin/products')}
+            onClick={() => goToAdminProducts()}
           >
             Cancelar
           </Button>
