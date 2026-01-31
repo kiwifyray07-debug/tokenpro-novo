@@ -1,132 +1,54 @@
 
-# Plano: Melhorias no Chat Admin
+## Plano: Adicionar Botao de Duplicar Estoque
 
-## Funcionalidades a Implementar
+### O que sera feito
+Adicionar um botao com icone de duplicar ao lado do botao de editar (lapis) em cada item do estoque. Quando clicado, o sistema criara uma copia identica da conta no final da fila do estoque.
 
-### 1. Ordenacao - Conversas novas sobem para o topo
-Quando um comprador envia mensagem, o `updated_at` da conversa sera atualizado para que ela suba na lista.
+### Como vai funcionar
+- Um novo icone aparecera ao lado do lapis em cada conta do estoque
+- Ao clicar, uma copia exata do conteudo da conta sera adicionada ao final da fila
+- A conta duplicada tera a mesma logica de entrega: quando a primeira for vendida, a copia sera a proxima da fila
+- Isso permite manter produtos "infinitos" onde varias pessoas podem usar as mesmas credenciais
 
-### 2. Indicador Visual de Nao Lido
-Bolinha verde pulsante ao lado do nome do comprador quando houver mensagens nao visualizadas.
+### Fluxo visual
 
-### 3. Sidebar Redimensionavel (Desktop)
-Como no WhatsApp, o usuario podera arrastar a borda da lista de conversas para aumentar ou diminuir sua largura. O cursor mudara para uma setinha dupla indicando que pode redimensionar.
-
----
-
-## Mudancas Tecnicas
-
-### Arquivo: `src/components/PurchaseChat.tsx`
-
-Adicionar atualizacao do `updated_at` apos envio de mensagem pelo comprador:
-
-```typescript
-// Apos inserir a mensagem com sucesso (linha ~261)
-const { error } = await supabase.from('chat_messages').insert({...});
-
-if (error) throw error;
-
-// NOVO: Atualizar updated_at para mover conversa para o topo
-await supabase
-  .from('chat_conversations')
-  .update({ updated_at: new Date().toISOString() })
-  .eq('id', conversationId);
-
-setNewMessage('');
+```
+Antes:                           Depois:
+[#1] Conta X  [Editar] [Excluir] [#1] Conta X  [Duplicar] [Editar] [Excluir]
+[#2] Conta Y  [Editar] [Excluir] [#2] Conta Y  [Duplicar] [Editar] [Excluir]
 ```
 
 ---
 
-### Arquivo: `src/pages/admin/AdminChats.tsx`
+## Detalhes Tecnicos
 
-#### Mudanca 1: Importar componentes de redimensionamento
+### Arquivo: src/components/admin/AccountsStockSection.tsx
 
-```typescript
-import { 
-  ResizablePanelGroup, 
-  ResizablePanel, 
-  ResizableHandle 
-} from '@/components/ui/resizable';
-```
+**Mudancas:**
+1. Importar o icone `Copy` do lucide-react
+2. Adicionar nova funcao `handleDuplicateAccount` que:
+   - Pega o conteudo da conta selecionada
+   - Usa a mutation `createAccount` ja existente para criar uma copia
+   - A nova conta vai automaticamente para o final da fila (logica ja existente no hook)
 
-#### Mudanca 2: Adicionar indicador de nao lido ao lado do nome
+3. Adicionar novo botao com icone `Copy` entre os botoes existentes:
+   - Posicao: antes do lapis (Editar)
+   - Tooltip/estilo: similar aos outros botoes
+   - Estado de loading durante a duplicacao
 
-Na linha ~410, onde mostra o nome do comprador:
+### Hook useProductAccounts.tsx
 
-```tsx
-<div className="flex items-center gap-2">
-  <span className={`truncate ${conv.unread_count && conv.unread_count > 0 ? 'font-bold text-foreground' : 'font-medium'}`}>
-    {conv.buyer_profile?.full_name || 'Comprador'}
-  </span>
-  {/* Bolinha verde pulsante para nao lidos */}
-  {conv.unread_count && conv.unread_count > 0 && (
-    <span className="h-2.5 w-2.5 rounded-full bg-[#25D366] animate-pulse flex-shrink-0" />
-  )}
-</div>
-```
+Nenhuma mudanca necessaria. A funcao `useCreateAccount` ja:
+- Calcula a proxima posicao automaticamente (final da fila)
+- Trata o `offer_name` corretamente para multiplas ofertas
+- Invalida o cache para atualizar a lista
 
-#### Mudanca 3: Layout redimensionavel (desktop)
-
-Estrutura atual:
-```text
-+------------------+---------------------------+
-|  Lista (w-80)    |     Area do Chat          |
-|  (fixa)          |                           |
-+------------------+---------------------------+
-```
-
-Nova estrutura com ResizablePanelGroup:
-```text
-+------------------+|+---------------------------+
-|  Lista           ||     Area do Chat          |
-|  (20-40%)        ||     (restante)            |
-|                  ||                           |
-+------------------+|+---------------------------+
-                   ^
-                   Barra arrastavel
-                   Cursor: col-resize (←→)
-```
-
-Codigo para desktop:
-```tsx
-{/* Desktop: Layout redimensionavel */}
-<div className="hidden md:flex flex-1 h-screen">
-  <ResizablePanelGroup direction="horizontal">
-    <ResizablePanel defaultSize={25} minSize={15} maxSize={40}>
-      {/* Lista de conversas */}
-    </ResizablePanel>
-    
-    <ResizableHandle className="hover:bg-primary/20 transition-colors cursor-col-resize" />
-    
-    <ResizablePanel defaultSize={75}>
-      {/* Area do chat */}
-    </ResizablePanel>
-  </ResizablePanelGroup>
-</div>
-```
-
-O `ResizableHandle` automaticamente:
-- Muda o cursor para "col-resize" (setinha dupla ←→)
-- Permite arrastar para redimensionar
-- Respeita limites minimo (15%) e maximo (40%)
-
----
-
-## Arquivos a Modificar
-
-| Arquivo | Mudanca |
-|---------|---------|
-| `src/components/PurchaseChat.tsx` | Atualizar `updated_at` apos envio de mensagem |
-| `src/pages/admin/AdminChats.tsx` | Adicionar bolinha de nao lido + layout redimensionavel |
-
----
-
-## Comportamento Final
-
-| Funcionalidade | Resultado |
-|----------------|-----------|
-| Comprador envia mensagem | Conversa sobe para o topo da lista |
-| Mensagem nao lida | Bolinha verde pulsante ao lado do nome |
-| Desktop | Barra arrastavel entre lista e chat |
-| Mobile | Layout normal (sem redimensionamento) |
-| Cursor na borda | Muda para setinha dupla (←→) |
+### Comportamento esperado
+1. Usuario clica no icone de duplicar
+2. Sistema cria nova conta com:
+   - Mesmo `content` (conteudo identico)
+   - Mesmo `product_id`
+   - Mesmo `offer_name` (para multiplas ofertas)
+   - Nova `position` (final da fila)
+3. Lista atualiza automaticamente
+4. Toast de sucesso: "Conta duplicada com sucesso"
