@@ -24,6 +24,30 @@ const getBrowserNotificationPermission = () => {
 
 const isGranted = (permission: unknown) => permission === true || permission === 'granted';
 
+// Detect iOS PWA (standalone mode)
+const isIOSPWA = (): boolean => {
+  try {
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/i.test(ua);
+    const isStandalone = 
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      (window.navigator as any)?.standalone === true;
+    return isIOS && isStandalone;
+  } catch {
+    return false;
+  }
+};
+
+// Detect if running on iOS (any mode)
+const isIOSDevice = (): boolean => {
+  try {
+    const ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/i.test(ua);
+  } catch {
+    return false;
+  }
+};
+
 const buildOneSignalInitOptions = (appId: string) => ({
   appId,
   // Ensure OneSignal uses the app's PWA service worker (single SW per scope)
@@ -71,14 +95,25 @@ const buildOneSignalInitOptions = (appId: string) => ({
   },
 });
 
-const waitForPlayerId = async (OneSignal: any, timeoutMs = 15000): Promise<string | null> => {
+const waitForPlayerId = async (OneSignal: any, timeoutMs?: number): Promise<string | null> => {
+  // iOS needs longer timeout due to known delays in Web Push registration
+  const effectiveTimeout = timeoutMs ?? (isIOSDevice() ? 30000 : 15000);
+  const pollInterval = isIOSDevice() ? 1000 : 750; // Slower polling on iOS
+  
+  console.log(`⏳ Aguardando Player ID (timeout: ${effectiveTimeout}ms, iOS: ${isIOSDevice()})...`);
+  
   const start = Date.now();
   // Poll until OneSignal assigns the subscription id ("Player ID")
-  while (Date.now() - start < timeoutMs) {
+  while (Date.now() - start < effectiveTimeout) {
     const id = OneSignal?.User?.PushSubscription?.id || null;
-    if (id) return id;
-    await new Promise((r) => setTimeout(r, 750));
+    if (id) {
+      console.log(`✅ Player ID obtido em ${Date.now() - start}ms`);
+      return id;
+    }
+    await new Promise((r) => setTimeout(r, pollInterval));
   }
+  
+  console.warn(`⚠️ Timeout após ${effectiveTimeout}ms aguardando Player ID`);
   return null;
 };
 
@@ -169,12 +204,16 @@ export const useOneSignal = () => {
     userId: string | null;
     playerId: string | null;
     serviceWorkerState: string | null;
+    isIOSPWA: boolean;
+    isIOSDevice: boolean;
   }>({
     browserPermission: 'unknown',
     oneSignalOptedIn: undefined,
     userId: null,
     playerId: null,
     serviceWorkerState: null,
+    isIOSPWA: false,
+    isIOSDevice: false,
   });
   const appIdRef = useRef<string | null>(null);
 
@@ -231,13 +270,18 @@ export const useOneSignal = () => {
         }
       }
 
+      const iosDevice = isIOSDevice();
+      const iosPwa = isIOSPWA();
+      
       console.log('📊 Diagnostic Info:', {
         browserPermission: browserPerm,
         oneSignalOptedIn: optedIn,
         userId,
         playerId,
         isSubscribed: subscribed,
-        serviceWorkerState: swState
+        serviceWorkerState: swState,
+        isIOSDevice: iosDevice,
+        isIOSPWA: iosPwa,
       });
       
       if (!playerId) {
@@ -245,6 +289,10 @@ export const useOneSignal = () => {
         console.log('🔍 Verificando detalhes do PushSubscription...');
         console.log('PushSubscription:', OneSignal?.User?.PushSubscription);
         console.log('Service Worker State:', swState);
+        
+        if (iosPwa) {
+          console.warn('📱 iOS PWA detectado sem Player ID - pode ser necessário limpar cache do Safari');
+        }
       }
 
       setDiagnosticInfo({
@@ -253,6 +301,8 @@ export const useOneSignal = () => {
         userId,
         playerId,
         serviceWorkerState: swState,
+        isIOSPWA: iosPwa,
+        isIOSDevice: iosDevice,
       });
     } catch {
       console.error('❌ Erro ao sincronizar status');
@@ -264,6 +314,8 @@ export const useOneSignal = () => {
         userId: null,
         playerId: null,
         serviceWorkerState: null,
+        isIOSPWA: isIOSPWA(),
+        isIOSDevice: isIOSDevice(),
       });
     }
   };
@@ -439,8 +491,25 @@ export const useOneSignal = () => {
         console.log('✅ Criando nova subscrição opt-in...');
         await OneSignal?.User?.PushSubscription?.optIn?.();
 
-        const playerId = await waitForPlayerId(OneSignal, 20000);
+        let playerId = await waitForPlayerId(OneSignal);
         console.log('🆔 Player ID após opt-in:', playerId);
+
+        // iOS Retry: If no Player ID on first attempt, wait and retry
+        if (!playerId && isIOSPWA()) {
+          console.log('🔄 iOS PWA: Player ID não obtido. Tentando novamente em 3 segundos...');
+          await new Promise(r => setTimeout(r, 3000));
+          
+          // Force a new opt-in attempt
+          try {
+            await OneSignal?.User?.PushSubscription?.optIn?.();
+            console.log('✅ iOS: Segundo opt-in realizado');
+          } catch (e) {
+            console.log('⚠️ iOS: Erro no segundo opt-in:', e);
+          }
+          
+          playerId = await waitForPlayerId(OneSignal, 20000);
+          console.log('🆔 iOS: Player ID após segunda tentativa:', playerId);
+        }
 
         await syncStatus(OneSignal);
         return Boolean(playerId);
@@ -548,18 +617,38 @@ export const useOneSignal = () => {
           throw e;
         }
 
-        // Step 7: Verify final status (poll for iOS)
-        const playerId = await waitForPlayerId(OneSignal, 20000);
-        console.log('🆔 Player ID após re-inscrição:', playerId);
+        // Step 7: Verify final status (poll for iOS with extended timeout)
+        let playerId = await waitForPlayerId(OneSignal);
+        console.log('🆔 Player ID após opt-in:', playerId);
+        
+        // iOS Retry: If no Player ID on first attempt, wait and retry
+        if (!playerId && isIOSPWA()) {
+          console.log('🔄 iOS PWA: Player ID não obtido. Tentando novamente em 3 segundos...');
+          await new Promise(r => setTimeout(r, 3000));
+          
+          // Force a new opt-in attempt
+          try {
+            await OneSignal?.User?.PushSubscription?.optIn?.();
+            console.log('✅ iOS: Segundo opt-in realizado');
+          } catch (e) {
+            console.log('⚠️ iOS: Erro no segundo opt-in:', e);
+          }
+          
+          playerId = await waitForPlayerId(OneSignal, 20000);
+          console.log('🆔 iOS: Player ID após segunda tentativa:', playerId);
+        }
         
         await syncStatus(OneSignal);
 
         const isOptedIn = await OneSignal?.User?.PushSubscription?.optedIn;
         
-        console.log('🎯 Status final:', { isOptedIn, playerId });
+        console.log('🎯 Status final:', { isOptedIn, playerId, isIOSPWA: isIOSPWA() });
         
         if (!playerId) {
           console.error('❌ Player ID ainda não registrado após aguardar');
+          if (isIOSPWA()) {
+            console.warn('📱 iOS PWA: Recomendado limpar cache do Safari e reinstalar o PWA');
+          }
           return false;
         }
         
