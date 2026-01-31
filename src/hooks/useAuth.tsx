@@ -21,14 +21,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(true);
 
   const checkAdminRole = async (userId: string) => {
-    const { data, error } = await supabase
+    const { data } = await supabase
       .from('user_roles')
       .select('role')
       .eq('user_id', userId)
       .eq('role', 'admin')
       .single();
 
-    if (error) return false;
     return !!data;
   };
 
@@ -77,8 +76,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
-      // Keep loading until we know the role; otherwise admin pages may redirect incorrectly.
-      setIsLoading(true);
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
 
@@ -87,8 +84,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // (Sometimes the DB trigger is not present, so we guarantee it here.)
         void ensureProfile(nextSession.user);
 
-        const adminStatus = await checkAdminRole(nextSession.user.id);
-        setIsAdmin(adminStatus);
+        // Use setTimeout to avoid blocking the auth state change
+        setTimeout(async () => {
+          const adminStatus = await checkAdminRole(nextSession.user.id);
+          setIsAdmin(adminStatus);
+        }, 0);
       } else {
         setIsAdmin(false);
       }
@@ -98,7 +98,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // THEN get initial session
     supabase.auth.getSession().then(async ({ data: { session: initialSession } }) => {
-      setIsLoading(true);
       setSession(initialSession);
       setUser(initialSession?.user ?? null);
 
@@ -106,8 +105,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         void ensureProfile(initialSession.user);
         const adminStatus = await checkAdminRole(initialSession.user.id);
         setIsAdmin(adminStatus);
-      } else {
-        setIsAdmin(false);
       }
 
       setIsLoading(false);
