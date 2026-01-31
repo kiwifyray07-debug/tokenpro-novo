@@ -117,8 +117,8 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
             {isLoading ? (
               <p className="text-sm text-muted-foreground">Carregando...</p>
             ) : accounts.length > 0 ? (
-              <ScrollArea className="max-h-[300px]">
-                <div className="space-y-2 pr-4">
+              <ScrollArea className="h-[400px] pr-3">
+                <div className="space-y-2">
                   {accounts.map((account, index) => (
                     <div
                       key={account.id}
