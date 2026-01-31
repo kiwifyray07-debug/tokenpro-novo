@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useCart } from '@/contexts/CartContext';
 import { useAuth } from '@/hooks/useAuth';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import PixLogo from '@/components/PixLogo';
 import PixPaymentModal from '@/components/PixPaymentModal';
@@ -71,10 +71,13 @@ const Cart = () => {
   // Clear location state after reading to prevent stale data on refresh
   // IMPORTANT: Use React Router's navigate instead of window.history.replaceState
   // to avoid breaking the router's internal state tracking
+  const didClearLocationStateRef = useRef(false);
   useEffect(() => {
-    if (locationState) {
+    if (!locationState) return;
+    // Avoid double-navigation in dev (React.StrictMode mounts effects twice)
+    if (didClearLocationStateRef.current) return;
+    didClearLocationStateRef.current = true;
       navigate(location.pathname + location.search, { replace: true, state: null });
-    }
   }, [locationState, navigate, location.pathname, location.search]);
 
   // Load/restore draft checkout fields (name/email/terms) so refresh doesn't wipe them
