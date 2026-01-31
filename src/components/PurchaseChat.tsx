@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Send, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { supabase } from '@/integrations/supabase/client';
@@ -144,7 +144,33 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
     };
 
     fetchSellerProfile();
-  }, [conversationId]);
+
+    // Subscribe to realtime profile updates for admin
+    if (conversationId) {
+      const adminChannel = supabase
+        .channel(`admin-profile-updates-${conversationId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'profiles',
+          },
+          async (payload) => {
+            const updated = payload.new as UserProfile;
+            // Verificar se é o perfil do admin
+            if (adminProfile?.user_id === updated.user_id) {
+              setAdminProfile(updated);
+            }
+          }
+        )
+        .subscribe();
+
+      return () => {
+        supabase.removeChannel(adminChannel);
+      };
+    }
+  }, [conversationId, adminProfile?.user_id]);
 
   // Fetch conversation for this specific purchase
   useEffect(() => {
@@ -409,24 +435,31 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
             </Button>
           </div>
         )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSend();
-          }}
-          className="flex gap-2"
-        >
-          <Input
+        <div className="flex gap-2 items-end">
+          <Textarea
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
             placeholder="Digite sua mensagem..."
-            className="flex-1"
+            className="flex-1 min-h-[40px] max-h-[120px] resize-none py-2"
             disabled={sending}
+            rows={1}
           />
-          <Button type="submit" size="icon" disabled={sending || !newMessage.trim()}>
+          <Button 
+            type="button" 
+            size="icon" 
+            disabled={sending || !newMessage.trim()}
+            onClick={handleSend}
+            className="flex-shrink-0"
+          >
             <Send className="h-4 w-4" />
           </Button>
-        </form>
+        </div>
       </div>
 
       {/* Review Modal */}
