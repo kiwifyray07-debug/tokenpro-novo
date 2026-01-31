@@ -489,10 +489,59 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      reviews_public: {
+        Row: {
+          comment: string | null
+          created_at: string | null
+          id: string | null
+          owner_id: string | null
+          product_id: string | null
+          rating: number | null
+          status: string | null
+        }
+        Insert: {
+          comment?: string | null
+          created_at?: string | null
+          id?: string | null
+          owner_id?: string | null
+          product_id?: string | null
+          rating?: number | null
+          status?: string | null
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string | null
+          id?: string | null
+          owner_id?: string | null
+          product_id?: string | null
+          rating?: number | null
+          status?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reviews_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       get_product_reviews: {
+        Args: { p_product_id: string }
+        Returns: {
+          comment: string
+          created_at: string
+          id: string
+          product_id: string
+          rating: number
+          user_avatar_url: string
+          user_full_name: string
+        }[]
+      }
+      get_public_reviews: {
         Args: { p_product_id: string }
         Returns: {
           comment: string
