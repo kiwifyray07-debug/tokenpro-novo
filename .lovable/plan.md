@@ -1,110 +1,151 @@
 
+# Plano: Entrega de Múltiplos Chats por Quantidade
 
-# Plano: Correções no Sistema de Estoque
+## Problema Identificado
 
-## Problemas Identificados
+O sistema atual **não suporta** entrega de múltiplas contas quando o cliente compra quantidade > 1.
 
-| Problema | Situação Atual |
-|----------|----------------|
-| Estoque desatualizado | Oferta mostra "9 em estoque" mas só tem 2 contas |
-| Estoque não sincroniza | Ao adicionar conta, campo não atualiza |
-| Oferta esgotada selecionável | Usuário pode clicar em ofertas sem estoque |
-
----
-
-## O Que Será Feito
-
-### 1. Zerar Estoques de Todos os Produtos
-
-Executar SQL para resetar todos os estoques para 0:
-
-```sql
--- Zerar stock de produtos simples
-UPDATE products SET stock = 0;
-
--- Zerar stock dentro do JSON de ofertas
-UPDATE products 
-SET offers = (
-  SELECT jsonb_agg(
-    offer || '{"stock": 0}'::jsonb
-  )
-  FROM jsonb_array_elements(offers) AS offer
-)
-WHERE has_multiple_offers = true AND offers IS NOT NULL;
+```
+Cliente compra 2 unidades do mesmo produto
+         │
+         ▼
+    1 registro de compra (quantity: 2)
+         │
+         ▼
+    Webhook cria 1 chat + envia 1 conta  ← ERRADO!
+         │
+         ▼
+    Deveria criar 2 chats + enviar 2 contas  ← CORRETO
 ```
 
 ---
 
-### 2. Sincronizar Estoque Automaticamente
+## Motivo Técnico
 
-**Problema:** O `onStockChange` atualiza apenas o `formData` local, mas não salva no banco de dados até clicar "Salvar". Como o banco já tem um valor antigo (9), ele mostra isso.
+**Arquivo: `mercadopago-webhook/index.ts` (linhas 262-282)**
 
-**Solução:** Quando `AccountsStockSection` detecta mudança, atualizar diretamente no banco:
-
-**AccountsStockSection.tsx:**
-```tsx
-// Após adicionar/remover conta, notificar a contagem E atualizar banco
-useEffect(() => {
-  if (onStockChange && !isNewProduct) {
-    onStockChange(accounts.length);
-  }
-}, [accounts.length, onStockChange, isNewProduct]);
+```typescript
+// Busca APENAS 1 conta, ignorando purchase.quantity
+let accountQuery = supabase
+  .from('product_accounts')
+  ...
+  .limit(1);  // ← PROBLEMA: sempre 1
 ```
 
-**ProductForm.tsx - handleSubmit:**
-Garantir que ao salvar, o estoque venha da contagem real de contas.
+E o índice de unicidade:
+```
+unique_conversation_per_buyer_product_owner (buyer_user_id, product_id, owner_id)
+```
+
+Significa que só pode existir **1 chat** por combinação buyer + product + owner, mesmo se comprar 10 unidades.
 
 ---
 
-### 3. Bloquear Seleção de Ofertas Esgotadas
+## Solução Proposta
 
-**OfferSelect.tsx:**
+### Opção: Múltiplas Mensagens no Mesmo Chat
 
-```text
+Em vez de criar múltiplos chats (que o índice não permite), enviar **múltiplas mensagens** com cada conta:
+
+```
 ┌─────────────────────────────────────────────────────────────────┐
-│ Escolha um item                                             ▾   │
+│ Chat: Compra de "Netflix Premium"                               │
 ├─────────────────────────────────────────────────────────────────┤
-│ Mensal - 30D                                         R$ 2,00    │
-│ ( 2 em estoque )                                                │
-├─────────────────────────────────────────────────────────────────┤
-│ Anual - 12M                            ⚠️ ESGOTADO   R$ 9,90    │
-│ ( 0 em estoque )                                                │
-│ ────────────────────────────────────────────────────────────────│
-│ Clicou → Toast: "Esta oferta está esgotada"                     │
+│ 🤖 Sistema (auto):                                              │
+│    [Conta 1] usuario1@email.com / senha123                      │
+│                                                                 │
+│ 🤖 Sistema (auto):                                              │
+│    [Conta 2] usuario2@email.com / senha456                      │
+│                                                                 │
+│ ✅ 2 contas entregues automaticamente                          │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-**Código:**
-```tsx
-const isOutOfStock = stock === 0;
+---
 
-return (
-  <button
-    onClick={() => {
-      if (isOutOfStock) {
-        toast.error('Esta oferta está esgotada');
-        return;
-      }
-      handleSelect(index);
-    }}
-    className={`... ${isOutOfStock ? 'opacity-50 cursor-not-allowed' : ''}`}
-  >
-    <div className="flex flex-col gap-0.5">
-      <div className="flex items-center gap-2">
-        <span>{offer.name}</span>
-        {isOutOfStock && (
-          <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
-            ESGOTADO
-          </Badge>
-        )}
-      </div>
-      <span className="text-xs text-muted-foreground">
-        ( {stock} em estoque )
-      </span>
-    </div>
-    ...
-  </button>
-);
+## Mudanças Necessárias
+
+### 1. Webhook do Mercado Pago (`mercadopago-webhook/index.ts`)
+
+**Alteração na lógica de entrega:**
+
+```typescript
+// ANTES: busca 1 conta
+.limit(1)
+
+// DEPOIS: busca quantidade da compra
+.limit(purchase.quantity)
+```
+
+**Alteração no loop de envio:**
+
+```typescript
+// ANTES: envia 1 mensagem
+if (autoMessage) {
+  await supabase.from('chat_messages').insert({ content: autoMessage });
+}
+
+// DEPOIS: loop por quantidade
+for (let i = 0; i < accounts.length; i++) {
+  const account = accounts[i];
+  const messagePrefix = accounts.length > 1 
+    ? `[Conta ${i + 1}/${accounts.length}]\n` 
+    : '';
+  
+  await supabase.from('chat_messages').insert({
+    content: messagePrefix + account.content,
+    is_auto_message: true,
+  });
+  
+  // Deletar conta do estoque
+  await supabase.from('product_accounts').delete().eq('id', account.id);
+}
+```
+
+### 2. Edge Function `send-purchase-delivery/index.ts`
+
+Mesma lógica para reenvio manual.
+
+---
+
+## Fluxo Final
+
+```
+Cliente adiciona 2x "Netflix Premium" ao carrinho
+         │
+         ▼
+    Faz pagamento PIX
+         │
+         ▼
+    1 registro de compra (quantity: 2)
+         │
+         ▼
+    Webhook detecta aprovação
+         │
+         ▼
+    Cria 1 chat (ou usa existente)
+         │
+         ▼
+    Busca 2 contas do estoque (limit = quantity)
+         │
+         ▼
+┌─────────────────────────────────────────────────────────────────┐
+│ Chat recebe 2 mensagens automáticas:                            │
+│                                                                 │
+│ [Conta 1/2]                                                     │
+│ usuario1@email.com                                              │
+│ senha123                                                        │
+│                                                                 │
+│ [Conta 2/2]                                                     │
+│ usuario2@email.com                                              │
+│ senha456                                                        │
+└─────────────────────────────────────────────────────────────────┘
+         │
+         ▼
+    Remove 2 contas do estoque
+         │
+         ▼
+    ✅ Funciona OFFLINE (backend processa tudo)
 ```
 
 ---
@@ -113,41 +154,38 @@ return (
 
 | Arquivo | Ação |
 |---------|------|
-| SQL Migration | Zerar todos os estoques |
-| `src/components/OfferSelect.tsx` | Adicionar bloqueio de ofertas esgotadas |
-| `src/pages/admin/ProductForm.tsx` | Garantir sincronização correta |
+| `supabase/functions/mercadopago-webhook/index.ts` | Alterar lógica para processar `quantity` |
+| `supabase/functions/send-purchase-delivery/index.ts` | Mesma alteração para reenvio |
 
 ---
 
-## Fluxo Final
+## Múltiplas Ofertas
 
-```text
-Admin abre edição do produto
-         │
-         ▼
-Estoque mostra 0 (zerado pela migração)
-         │
-         ▼
-Admin adiciona 5 contas ao estoque
-         │
-         ▼
-┌─────────────────────────────────────────┐
-│ - Campo "Estoque (automático)" → 5      │
-│ - Salva produto (persistido no banco)   │
-└─────────────────────────────────────────┘
-         │
-         ▼
-Cliente abre página do produto
-         │
-         ▼
-┌─────────────────────────────────────────┐
-│ Oferta com estoque 5 → Clicável         │
-│ Oferta com estoque 0 → Bloqueada        │
-│   • Aparece "ESGOTADO" em vermelho      │
-│   • Clique mostra toast de erro         │
-│   • Visual esmaecido (opacity 50%)      │
-└─────────────────────────────────────────┘
+A lógica funciona igual para ofertas múltiplas:
+
 ```
+Compra: 2x "Mensal - 30D" + 3x "Anual - 12M"
+         │
+         ▼
+    2 registros de compra:
+    - Mensal (quantity: 2)
+    - Anual (quantity: 3)
+         │
+         ▼
+    Chat Mensal: 2 contas entregues
+    Chat Anual: 3 contas entregues
+```
+
+---
+
+## Offline Garantido
+
+O processamento é 100% no backend (Edge Function). Não depende de:
+- Admin estar online
+- Navegador do comprador aberto
+- Nenhuma ação manual
+
+O Mercado Pago envia o webhook → Backend processa automaticamente → Comprador recebe as contas no chat.
 
 ---
 
@@ -155,8 +193,7 @@ Cliente abre página do produto
 
 | Cenário | Antes | Depois |
 |---------|-------|--------|
-| Estoque inicial | 9 (incorreto) | 0 (zerado) |
-| Adiciona 2 contas | Continua 9 | Mostra 2 |
-| Oferta sem estoque | Clicável | Bloqueada + toast |
-| Visual esgotado | Normal | Esmaecido + badge |
-
+| Compra 2 unidades | 1 conta entregue | 2 contas entregues |
+| Múltiplas ofertas | 1 conta por oferta | N contas por oferta |
+| Admin offline | Funciona ✅ | Funciona ✅ |
+| Mensagem no chat | 1 mensagem | 1 mensagem por conta |
