@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
-import { Package, Plus, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Package, Plus, Trash2, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { useProductAccounts, useCreateAccount, useDeleteAccount, ProductAccount } from '@/hooks/useProductAccounts';
+import { useProductAccounts, useCreateAccount, useDeleteAccount, useUpdateAccount, ProductAccount } from '@/hooks/useProductAccounts';
 import { useAuth } from '@/hooks/useAuth';
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
+import EditAccountDialog from '@/components/EditAccountDialog';
 
 interface AccountsStockSectionProps {
   productId: string;
@@ -22,10 +23,12 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
   const [newAccountContent, setNewAccountContent] = useState('');
   const [isOpen, setIsOpen] = useState(true);
   const [accountToDelete, setAccountToDelete] = useState<ProductAccount | null>(null);
+  const [accountToEdit, setAccountToEdit] = useState<ProductAccount | null>(null);
   
   const { data: accounts = [], isLoading } = useProductAccounts(productId, offerName);
   const createAccount = useCreateAccount();
   const deleteAccount = useDeleteAccount();
+  const updateAccount = useUpdateAccount();
 
   // Notify parent when accounts change
   useEffect(() => {
@@ -54,6 +57,15 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
       productId: accountToDelete.product_id,
     });
     setAccountToDelete(null);
+  };
+
+  const handleSaveEdit = async (accountId: string, newContent: string) => {
+    await updateAccount.mutateAsync({
+      accountId,
+      content: newContent,
+      productId,
+    });
+    setAccountToEdit(null);
   };
 
   if (isNewProduct) {
@@ -126,16 +138,28 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
                             {account.content}
                           </pre>
                         </div>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-destructive hover:text-destructive shrink-0"
-                          onClick={() => setAccountToDelete(account)}
-                          disabled={deleteAccount.isPending}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <div className="flex gap-1 shrink-0">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                            onClick={() => setAccountToEdit(account)}
+                            disabled={updateAccount.isPending}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-destructive hover:text-destructive"
+                            onClick={() => setAccountToDelete(account)}
+                            disabled={deleteAccount.isPending}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -191,6 +215,15 @@ Aproveite!`}
         description="Esta conta será removida permanentemente do estoque."
         confirmText="Excluir"
         isPending={deleteAccount.isPending}
+      />
+
+      <EditAccountDialog
+        open={!!accountToEdit}
+        onOpenChange={(open) => !open && setAccountToEdit(null)}
+        accountId={accountToEdit?.id || ''}
+        initialContent={accountToEdit?.content || ''}
+        onSave={handleSaveEdit}
+        isPending={updateAccount.isPending}
       />
     </Card>
   );
