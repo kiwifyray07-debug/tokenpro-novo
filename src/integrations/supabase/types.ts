@@ -559,6 +559,14 @@ export type Database = {
       }
     }
     Functions: {
+      get_buyer_info: {
+        Args: { p_owner_id: string; p_user_id: string }
+        Returns: {
+          avatar_url: string
+          full_name: string
+          user_id: string
+        }[]
+      }
       get_product_reviews: {
         Args: { p_product_id: string }
         Returns: {
