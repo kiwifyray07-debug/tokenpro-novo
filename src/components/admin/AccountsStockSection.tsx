@@ -8,6 +8,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useProductAccounts, useCreateAccount, useDeleteAccount, ProductAccount } from '@/hooks/useProductAccounts';
 import { useAuth } from '@/hooks/useAuth';
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
 
 interface AccountsStockSectionProps {
   productId: string;
@@ -20,6 +21,7 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
   const { user } = useAuth();
   const [newAccountContent, setNewAccountContent] = useState('');
   const [isOpen, setIsOpen] = useState(true);
+  const [accountToDelete, setAccountToDelete] = useState<ProductAccount | null>(null);
   
   const { data: accounts = [], isLoading } = useProductAccounts(productId, offerName);
   const createAccount = useCreateAccount();
@@ -45,11 +47,13 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
     setNewAccountContent('');
   };
 
-  const handleDeleteAccount = async (account: ProductAccount) => {
+  const handleConfirmDelete = async () => {
+    if (!accountToDelete) return;
     await deleteAccount.mutateAsync({
-      accountId: account.id,
-      productId: account.product_id,
+      accountId: accountToDelete.id,
+      productId: accountToDelete.product_id,
     });
+    setAccountToDelete(null);
   };
 
   if (isNewProduct) {
@@ -127,7 +131,7 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-destructive hover:text-destructive shrink-0"
-                          onClick={() => handleDeleteAccount(account)}
+                          onClick={() => setAccountToDelete(account)}
                           disabled={deleteAccount.isPending}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -178,6 +182,16 @@ Aproveite!`}
           </CardContent>
         </CollapsibleContent>
       </Collapsible>
+
+      <ConfirmDeleteDialog
+        open={!!accountToDelete}
+        onOpenChange={(open) => !open && setAccountToDelete(null)}
+        onConfirm={handleConfirmDelete}
+        title="Excluir conta do estoque?"
+        description="Esta conta será removida permanentemente do estoque."
+        confirmText="Excluir"
+        isPending={deleteAccount.isPending}
+      />
     </Card>
   );
 }

@@ -16,6 +16,7 @@ import CouponsSection from '@/components/admin/CouponsSection';
 import AccountsStockSection from '@/components/admin/AccountsStockSection';
 import { ImageCropModal } from '@/components/ImageCropModal';
 import { PRODUCT_CATEGORIES } from '@/constants/categories';
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
 
 const ProductForm = () => {
   const navigate = useNavigate();
@@ -57,6 +58,7 @@ const ProductForm = () => {
   // Offers state
   const [offers, setOffers] = useState<ProductOffer[]>([]);
   const [offerPriceDisplays, setOfferPriceDisplays] = useState<string[]>([]);
+  const [offerToDeleteIndex, setOfferToDeleteIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -148,10 +150,12 @@ const ProductForm = () => {
     setOfferPriceDisplays((prev) => [...prev, '']);
   };
 
-  // Remove offer
-  const removeOffer = (index: number) => {
-    setOffers((prev) => prev.filter((_, i) => i !== index));
-    setOfferPriceDisplays((prev) => prev.filter((_, i) => i !== index));
+  // Remove offer (confirm first)
+  const confirmRemoveOffer = () => {
+    if (offerToDeleteIndex === null) return;
+    setOffers((prev) => prev.filter((_, i) => i !== offerToDeleteIndex));
+    setOfferPriceDisplays((prev) => prev.filter((_, i) => i !== offerToDeleteIndex));
+    setOfferToDeleteIndex(null);
   };
 
   // Update offer
@@ -651,7 +655,7 @@ const ProductForm = () => {
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 text-destructive hover:text-destructive"
-                      onClick={() => removeOffer(index)}
+                      onClick={() => setOfferToDeleteIndex(index)}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -792,6 +796,16 @@ const ProductForm = () => {
           </Button>
         </div>
       </form>
+
+      {/* Confirm delete offer dialog */}
+      <ConfirmDeleteDialog
+        open={offerToDeleteIndex !== null}
+        onOpenChange={(open) => !open && setOfferToDeleteIndex(null)}
+        onConfirm={confirmRemoveOffer}
+        title="Excluir oferta?"
+        description="Esta oferta e seu estoque de contas serão removidos."
+        confirmText="Excluir"
+      />
     </main>
   );
 };
