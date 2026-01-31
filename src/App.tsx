@@ -28,22 +28,20 @@ import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
-// Component to initialize OneSignal for admins - must be inside router context
-const OneSignalInitializer = () => {
-  useOneSignal();
-  return null;
-};
 
 // Layout component with Header and Footer
-const MainLayout = () => (
-  <div className="min-h-screen flex flex-col">
-    <Header />
-    <div className="flex-1">
-      <Outlet />
+const MainLayout = () => {
+  useOneSignal(); // Initialize OneSignal here where auth context is guaranteed
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Header />
+      <div className="flex-1">
+        <Outlet />
+      </div>
+      <Footer />
     </div>
-    <Footer />
-  </div>
-);
+  );
+};
 
 const App = () => {
   return (
@@ -54,7 +52,6 @@ const App = () => {
             <Toaster />
             <Sonner />
             <BrowserRouter>
-              <OneSignalInitializer />
               <Routes>
                 {/* Admin Chats - Full screen layout without Header/Footer */}
                 <Route path="/admin/chats" element={<AdminChats />} />
