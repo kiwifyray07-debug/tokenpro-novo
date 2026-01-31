@@ -45,6 +45,9 @@ serve(async (req) => {
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+    // Used to generate correct deep links/icons for push notifications
+    const requestOrigin = req.headers.get('origin') || null;
+
     const { amount, description, email, name, userId, items }: PaymentRequest = await req.json();
 
     if (!amount || amount <= 0) {
@@ -159,8 +162,7 @@ serve(async (req) => {
 
         // Send push notification for PIX generated
         try {
-          const supabaseUrl = Deno.env.get('SUPABASE_URL');
-          await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
+          const pushRes = await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -169,6 +171,7 @@ serve(async (req) => {
             body: JSON.stringify({
               type: 'pix_generated',
               ownerId: ownerId,
+              baseUrl: requestOrigin || undefined,
               data: {
                 productName: item.name,
                 buyerName: name,
@@ -176,6 +179,13 @@ serve(async (req) => {
                 amount: item.price * item.quantity,
               },
             }),
+          });
+
+          const pushText = await pushRes.text();
+          console.log('Push notification result (pix_generated):', {
+            ok: pushRes.ok,
+            status: pushRes.status,
+            body: pushText,
           });
         } catch (pushError) {
           console.error('Error sending push notification:', pushError);
