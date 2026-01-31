@@ -32,10 +32,14 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
 
   // Notify parent when accounts change
   useEffect(() => {
-    if (onStockChange && !isNewProduct) {
+    // Important: don't emit while loading.
+    // During the initial render, `accounts` is empty (length 0) until the query resolves.
+    // Emitting 0 causes parent screens (e.g., ProductForm multi-offers) to think stock hit 0
+    // and auto-activate "Estoque Esgotado".
+    if (onStockChange && !isNewProduct && !isLoading) {
       onStockChange(accounts.length);
     }
-  }, [accounts.length, onStockChange, isNewProduct]);
+  }, [accounts.length, onStockChange, isNewProduct, isLoading]);
 
   const handleAddAccount = async () => {
     if (!newAccountContent.trim() || !user) return;
