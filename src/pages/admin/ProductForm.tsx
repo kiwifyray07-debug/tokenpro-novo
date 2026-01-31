@@ -9,8 +9,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useProduct, useCreateProduct, useUpdateProduct, uploadProductImage, ProductInput, ProductOffer } from '@/hooks/useProducts';
 import { useAuth } from '@/hooks/useAuth';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { supabase } from '@/integrations/supabase/client';
 import CouponsSection from '@/components/admin/CouponsSection';
 import AccountsStockSection from '@/components/admin/AccountsStockSection';
 import { ImageCropModal } from '@/components/ImageCropModal';
@@ -56,9 +57,6 @@ const ProductForm = () => {
   // Offers state
   const [offers, setOffers] = useState<ProductOffer[]>([]);
   const [offerPriceDisplays, setOfferPriceDisplays] = useState<string[]>([]);
-  
-  // Track offer stock counts for multiple offers
-  const offerStockCounts = useRef<Record<string, number>>({});
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -146,21 +144,23 @@ const ProductForm = () => {
 
   // Add new offer
   const addOffer = () => {
-    setOffers([...offers, { name: '', price: 0, stock: 0 }]);
-    setOfferPriceDisplays([...offerPriceDisplays, '']);
+    setOffers((prev) => [...prev, { name: '', price: 0, stock: 0 }]);
+    setOfferPriceDisplays((prev) => [...prev, '']);
   };
 
   // Remove offer
   const removeOffer = (index: number) => {
-    setOffers(offers.filter((_, i) => i !== index));
-    setOfferPriceDisplays(offerPriceDisplays.filter((_, i) => i !== index));
+    setOffers((prev) => prev.filter((_, i) => i !== index));
+    setOfferPriceDisplays((prev) => prev.filter((_, i) => i !== index));
   };
 
   // Update offer
   const updateOffer = (index: number, field: keyof ProductOffer, value: string | number) => {
-    const newOffers = [...offers];
-    newOffers[index] = { ...newOffers[index], [field]: value };
-    setOffers(newOffers);
+    setOffers((prev) => {
+      const next = [...prev];
+      next[index] = { ...next[index], [field]: value } as ProductOffer;
+      return next;
+    });
   };
 
   // Handle offer price change
@@ -255,16 +255,63 @@ const ProductForm = () => {
         imageUrl = await uploadProductImage(imageFile);
       }
 
+      // Fonte da verdade do "estoque automático": contagem real de contas disponíveis.
+      // Isso garante que a vitrine reflita o estoque mesmo que o estado local ainda não tenha atualizado.
+      let syncedStock = formData.stock;
+      let syncedOffers = offers;
+
+      if (isEditing && id) {
+        if (formData.has_multiple_offers) {
+          const counts = await Promise.all(
+            offers.map(async (offer) => {
+              const offerName = offer.name?.trim();
+              if (!offerName) return 0;
+
+              const { count, error } = await supabase
+                .from('product_accounts')
+                .select('id', { count: 'exact', head: true })
+                .eq('product_id', id)
+                .eq('status', 'available')
+                .eq('offer_name', offerName);
+
+              if (error) throw error;
+              return count ?? 0;
+            })
+          );
+
+          syncedOffers = offers.map((offer, idx) => ({
+            ...offer,
+            stock: counts[idx] ?? 0,
+          }));
+          syncedStock = counts.reduce((acc, n) => acc + (n ?? 0), 0);
+
+          // Atualiza UI local (útil caso o update falhe e o usuário continue na tela)
+          setOffers(syncedOffers);
+        } else {
+          const { count, error } = await supabase
+            .from('product_accounts')
+            .select('id', { count: 'exact', head: true })
+            .eq('product_id', id)
+            .eq('status', 'available')
+            .is('offer_name', null);
+
+          if (error) throw error;
+          syncedStock = count ?? 0;
+          setFormData((prev) => ({ ...prev, stock: syncedStock }));
+        }
+      }
+
       const productData = {
         ...formData,
         image_url: imageUrl || null,
         full_description: formData.description,
         has_multiple_offers: formData.has_multiple_offers,
-        offers: formData.has_multiple_offers ? offers : [],
+        stock: syncedStock,
+        offers: formData.has_multiple_offers ? syncedOffers : [],
         auto_chat_message: formData.auto_chat_message || null,
         // If multiple offers, use the lowest price as the base price
-        price: formData.has_multiple_offers && offers.length > 0 
-          ? Math.min(...offers.map(o => o.price)) 
+        price: formData.has_multiple_offers && syncedOffers.length > 0 
+          ? Math.min(...syncedOffers.map(o => o.price)) 
           : formData.price,
       };
 
@@ -650,27 +697,17 @@ const ProductForm = () => {
                       productId={id} 
                       offerName={offer.name}
                       onStockChange={(count) => {
-                        // Guardar estoque anterior antes de atualizar
-                        const previousStocks = offers.map((o, i) => 
-                          offerStockCounts.current[o.name || `offer_${i}`] ?? o.stock
-                        );
-                        const wasAllZero = previousStocks.every(s => s === 0);
-                        
-                        updateOffer(index, 'stock', count);
-                        // Track stock for this offer
-                        offerStockCounts.current[offer.name || `offer_${index}`] = count;
-                        
-                        // Check if ALL offers have 0 stock now
-                        const currentOfferStocks = offers.map((o, i) => {
-                          if (i === index) return count;
-                          return offerStockCounts.current[o.name || `offer_${i}`] ?? o.stock;
+                        setOffers((prev) => {
+                          const wasAllZero = prev.every((o) => (o.stock ?? 0) === 0);
+                          const next = prev.map((o, i) => (i === index ? { ...o, stock: count } : o));
+                          const allZero = next.every((o) => (o.stock ?? 0) === 0);
+
+                          // Só auto-ativa quando TODOS esgotar, nunca desativa automaticamente
+                          if (allZero && !wasAllZero) {
+                            setFormData((p) => ({ ...p, is_sold_out: true }));
+                          }
+                          return next;
                         });
-                        const allZero = currentOfferStocks.every(s => s === 0);
-                        
-                        // Só auto-ativa quando TODOS esgotar, nunca desativa automaticamente
-                        if (allZero && !wasAllZero) {
-                          setFormData(prev => ({ ...prev, is_sold_out: true }));
-                        }
                       }}
                     />
                   )}
