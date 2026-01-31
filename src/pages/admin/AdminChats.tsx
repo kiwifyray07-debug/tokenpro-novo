@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Send, MessageSquare, Package, Trash2, MoreVertical, Eraser, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -636,13 +637,14 @@ const AdminChats = () => {
           {/* Message Input */}
           <div className="bg-card border-t border-border p-3 flex-shrink-0 safe-area-bottom">
             <div className="flex items-center gap-2">
-              <Input
+              <Textarea
                 value={messageInput}
                 onChange={(e) => setMessageInput(e.target.value)}
-                onKeyPress={handleKeyPress}
+                onKeyDown={handleKeyPress}
                 placeholder="Digite sua mensagem..."
-                className="flex-1"
+                className="flex-1 min-h-[40px] max-h-[120px] resize-none py-2"
                 disabled={sendMessage.isPending}
+                rows={1}
               />
               <Button
                 onClick={handleSendMessage}
