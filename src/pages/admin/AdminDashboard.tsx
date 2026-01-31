@@ -58,8 +58,22 @@ const AdminDashboard = () => {
       });
 
       if (error) throw error;
+
+      const anyData: any = data;
+      console.log('Test notification response:', anyData);
+
+      // If backend says it couldn't deliver (e.g., unsubscribed), surface it to the admin
+      if (anyData?.success === false) {
+        const msg =
+          anyData?.warning ||
+          (Array.isArray(anyData?.errors) ? anyData.errors.join(' | ') : null) ||
+          'Não foi possível entregar a notificação (dispositivo não inscrito).';
+        toast.error(msg);
+        setShowDiagnostic(true);
+        return;
+      }
+
       toast.success('Notificação de teste enviada! Verifique seu dispositivo.');
-      console.log('Test notification response:', data);
     } catch (error) {
       console.error('Error sending test notification:', error);
       toast.error('Erro ao enviar notificação de teste. Verifique o console.');
@@ -75,7 +89,18 @@ const AdminDashboard = () => {
       if (success) {
         toast.success('Notificações ativadas com sucesso!');
       } else {
-        toast.error('Não foi possível ativar. Verifique se as notificações estão permitidas para este site no navegador.');
+        // iOS tip: push typically works only when installed to home screen
+        const ua = window.navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/i.test(ua);
+        const isStandalone =
+          window.matchMedia?.('(display-mode: standalone)')?.matches ||
+          (window.navigator as any)?.standalone === true;
+
+        if (isIOS && !isStandalone) {
+          toast.error('No iPhone, instale o app na Tela de Início (Compartilhar → Adicionar à Tela de Início) e ative de novo.');
+        } else {
+          toast.error('Não foi possível ativar. Verifique se as notificações estão permitidas para este site no navegador.');
+        }
       }
     } catch (error) {
       toast.error('Erro ao ativar notificações');

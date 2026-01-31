@@ -131,6 +131,29 @@ const handler = async (req: Request): Promise<Response> => {
       throw new Error(result.errors?.[0] || "Failed to send notification");
     }
 
+    // OneSignal sometimes returns HTTP 200 but with `errors` in the payload.
+    // In this case, treat as failure so the admin UI can surface the real reason.
+    if (Array.isArray((result as any)?.errors) && (result as any).errors.length > 0) {
+      const errors = (result as any).errors as unknown[];
+      const warnings = (result as any).warnings;
+      console.warn("OneSignal returned errors in payload (200 OK):", { errors, warnings });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          warning_code: "ONESIGNAL_RESPONSE_ERRORS",
+          warning:
+            "OneSignal retornou erro ao enviar (geralmente dispositivo não está inscrito). Abra o Admin no iPhone, ative notificações e depois teste novamente.",
+          errors,
+          warnings,
+          result,
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        }
+      );
+    }
+
     // Helpful diagnostic: request accepted but no subscribed recipients for this external_user_id
     if (typeof (result as any)?.recipients === "number" && (result as any).recipients === 0) {
       console.warn(

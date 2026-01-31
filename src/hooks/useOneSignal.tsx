@@ -366,6 +366,21 @@ export const useOneSignal = () => {
     // Browser-level blocked (can't show prompt again)
     if (getBrowserNotificationPermission() === 'denied') return false;
 
+    // iOS web push generally requires the app to be installed (standalone / home screen)
+    try {
+      const ua = window.navigator.userAgent || '';
+      const isIOS = /iPad|iPhone|iPod/i.test(ua);
+      const isStandalone =
+        window.matchMedia?.('(display-mode: standalone)')?.matches ||
+        (window.navigator as any)?.standalone === true;
+      if (isIOS && !isStandalone) {
+        console.warn('📱 iOS detectado fora do modo instalado (standalone). Push pode não funcionar.');
+        return false;
+      }
+    } catch {
+      // ignore
+    }
+
     // Get the App ID
     const appId = appIdRef.current || (await fetchAppId());
     if (!appId) {
@@ -393,15 +408,6 @@ export const useOneSignal = () => {
           }
           window.__tokenProOneSignalInitDone = true;
           setIsInitialized(true);
-        }
-
-        // CRITICAL: First, try to remove any existing subscription that might be in "unsubscribed" state
-        try {
-          console.log('🗑️ Removendo subscrição antiga (se existir)...');
-          await OneSignal?.User?.PushSubscription?.optOut?.();
-          await new Promise(resolve => setTimeout(resolve, 1000));
-        } catch (e) {
-          console.log('⚠️ Não havia subscrição para remover (normal)');
         }
 
         await OneSignal.login(user.id);
@@ -436,6 +442,21 @@ export const useOneSignal = () => {
   const forceResubscribe = async () => {
     if (!user || !isAdmin) return false;
 
+    // iOS web push generally requires the app to be installed (standalone / home screen)
+    try {
+      const ua = window.navigator.userAgent || '';
+      const isIOS = /iPad|iPhone|iPod/i.test(ua);
+      const isStandalone =
+        window.matchMedia?.('(display-mode: standalone)')?.matches ||
+        (window.navigator as any)?.standalone === true;
+      if (isIOS && !isStandalone) {
+        console.warn('📱 iOS detectado fora do modo instalado (standalone). Push pode não funcionar.');
+        return false;
+      }
+    } catch {
+      // ignore
+    }
+
     const appId = appIdRef.current || (await fetchAppId());
     if (!appId) {
       console.error('OneSignal App ID not available');
@@ -461,19 +482,11 @@ export const useOneSignal = () => {
           console.log('⚠️ Erro no logout (pode ser normal):', e);
         }
         
-        // Step 2: Force opt-out to completely remove subscription
-        try {
-          await OneSignal?.User?.PushSubscription?.optOut?.();
-          console.log('✅ Opt-out realizado');
-        } catch (e) {
-          console.log('⚠️ Erro no opt-out:', e);
-        }
+        // Step 2: Wait a bit to avoid race conditions
+        console.log('⏳ Aguardando (1.5s)...');
+        await new Promise(resolve => setTimeout(resolve, 1500));
 
-        // Step 3: Wait longer for changes to propagate
-        console.log('⏳ Aguardando propagação das mudanças (3s)...');
-        await new Promise(resolve => setTimeout(resolve, 3000));
-
-        // Step 4: Re-login with user ID
+        // Step 3: Re-login with user ID
         try {
           await OneSignal.login(user.id);
           console.log('✅ Re-login realizado com user ID:', user.id);
@@ -482,7 +495,7 @@ export const useOneSignal = () => {
           throw e;
         }
         
-        // Step 5: Request permission again (shows browser prompt if needed)
+        // Step 4: Request permission again (shows browser prompt if needed)
         try {
           console.log('🔔 Solicitando permissão novamente...');
           await OneSignal.Slidedown?.promptPush?.();
@@ -490,7 +503,7 @@ export const useOneSignal = () => {
           console.log('⚠️ Slidedown não disponível (pode ser normal)');
         }
         
-        // Step 6: Create fresh opt-in subscription
+        // Step 5: Create fresh opt-in subscription
         console.log('✅ Criando nova subscrição...');
         try {
         await OneSignal?.User?.PushSubscription?.optIn?.();
@@ -500,7 +513,7 @@ export const useOneSignal = () => {
           throw e;
         }
         
-        // Step 7: Verify final status
+        // Step 6: Verify final status
         console.log('⏳ Aguardando registro do Player ID (5s)...');
         await new Promise(resolve => setTimeout(resolve, 5000));
         
