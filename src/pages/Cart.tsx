@@ -69,11 +69,13 @@ const Cart = () => {
   } | null>(null);
 
   // Clear location state after reading to prevent stale data on refresh
+  // IMPORTANT: Use React Router's navigate instead of window.history.replaceState
+  // to avoid breaking the router's internal state tracking
   useEffect(() => {
     if (locationState) {
-      window.history.replaceState({}, document.title);
+      navigate(location.pathname + location.search, { replace: true, state: null });
     }
-  }, [locationState]);
+  }, [locationState, navigate, location.pathname, location.search]);
 
   // Load/restore draft checkout fields (name/email/terms) so refresh doesn't wipe them
   useEffect(() => {
