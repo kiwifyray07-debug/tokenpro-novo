@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { ChevronDown } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
 
 export type OfferSelectOffer = {
   name: string;
@@ -101,24 +103,41 @@ const OfferSelect: React.FC<OfferSelectProps> = ({
               const stock = Math.max(0, Math.floor(toNumber(offer?.stock)));
               const isSelected = value === index;
 
+              const isOutOfStock = stock === 0;
+
               return (
                 <button
                   key={index}
                   type="button"
-                  onClick={() => handleSelect(index)}
-                  className={`w-full flex items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/50 ${
-                    isSelected ? "bg-accent/30" : ""
-                  }`}
+                  onClick={() => {
+                    if (isOutOfStock) {
+                      toast.error("Esta oferta está esgotada");
+                      return;
+                    }
+                    handleSelect(index);
+                  }}
+                  className={`w-full flex items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${
+                    isOutOfStock 
+                      ? "opacity-50 cursor-not-allowed bg-muted/20" 
+                      : "hover:bg-accent/50"
+                  } ${isSelected ? "bg-accent/30" : ""}`}
                 >
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-sm text-foreground font-medium">
-                      {offer?.name ?? `Oferta ${index + 1}`}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className={`text-sm font-medium ${isOutOfStock ? "text-muted-foreground" : "text-foreground"}`}>
+                        {offer?.name ?? `Oferta ${index + 1}`}
+                      </span>
+                      {isOutOfStock && (
+                        <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4">
+                          ESGOTADO
+                        </Badge>
+                      )}
+                    </div>
                     <span className="text-xs text-muted-foreground">
                       ( {stock} em estoque )
                     </span>
                   </div>
-                  <span className="text-sm font-semibold text-primary whitespace-nowrap">
+                  <span className={`text-sm font-semibold whitespace-nowrap ${isOutOfStock ? "text-muted-foreground" : "text-primary"}`}>
                     {formatPrice(price)}
                   </span>
                 </button>
