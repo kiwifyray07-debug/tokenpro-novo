@@ -583,6 +583,18 @@ export type Database = {
           user_full_name: string
         }[]
       }
+      get_store_by_slug: {
+        Args: { p_slug: string }
+        Returns: {
+          created_at: string
+          description: string
+          id: string
+          logo_url: string
+          name: string
+          slug: string
+          updated_at: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
