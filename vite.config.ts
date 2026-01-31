@@ -34,10 +34,22 @@ export default defineConfig(({ mode }) => ({
         orientation: "portrait",
         scope: "/",
         start_url: "/",
+        // CRITICAL for iOS web push: unique app id
+        id: "/?homescreen=1",
         icons: [
           {
             src: "/pwa-192x192.png",
             sizes: "192x192",
+            type: "image/png",
+          },
+          {
+            src: "/pwa-256x256.png",
+            sizes: "256x256",
+            type: "image/png",
+          },
+          {
+            src: "/pwa-384x384.png",
+            sizes: "384x384",
             type: "image/png",
           },
           {
