@@ -1,170 +1,132 @@
 
-# Plano: Chat Separado por Compra
+# Plano: Melhorias no Chat Admin
 
-## Problema Identificado
+## Funcionalidades a Implementar
 
-O sistema atual tem um índice de unicidade na tabela `chat_conversations`:
+### 1. Ordenacao - Conversas novas sobem para o topo
+Quando um comprador envia mensagem, o `updated_at` da conversa sera atualizado para que ela suba na lista.
 
-```
-unique_conversation_per_buyer_product_owner (buyer_user_id, product_id, owner_id)
-```
+### 2. Indicador Visual de Nao Lido
+Bolinha verde pulsante ao lado do nome do comprador quando houver mensagens nao visualizadas.
 
-Isso significa que só pode existir **1 chat por combinação comprador + produto + vendedor**, mesmo que o comprador faça múltiplas compras do mesmo produto.
-
-Exemplo do que está acontecendo:
-
-```text
-Compra 1: 17:41 → Chat criado
-Compra 2: 01:22 → Mesmo chat (conflito de unicidade)
-
-Resultado: 2 compras compartilham 1 chat
-           Mensagens misturadas de ambas as entregas
-```
+### 3. Sidebar Redimensionavel (Desktop)
+Como no WhatsApp, o usuario podera arrastar a borda da lista de conversas para aumentar ou diminuir sua largura. O cursor mudara para uma setinha dupla indicando que pode redimensionar.
 
 ---
 
-## Solução: Adicionar purchase_id à Conversa
+## Mudancas Tecnicas
 
-A solução é vincular cada chat a uma compra específica através de uma nova coluna `purchase_id`.
+### Arquivo: `src/components/PurchaseChat.tsx`
 
----
-
-## Mudanças no Banco de Dados
-
-### 1. Adicionar coluna purchase_id
-
-```sql
-ALTER TABLE chat_conversations 
-ADD COLUMN purchase_id uuid REFERENCES purchases(id);
-```
-
-### 2. Remover índice antigo e criar novo
-
-```sql
-DROP INDEX IF EXISTS unique_conversation_per_buyer_product_owner;
-
-CREATE UNIQUE INDEX unique_conversation_per_purchase 
-ON chat_conversations (purchase_id) 
-WHERE purchase_id IS NOT NULL;
-```
-
-Isso garante 1 chat por compra.
-
-### 3. Associar chats existentes às compras
-
-Migrar dados para vincular chats existentes às suas respectivas compras (quando possível).
-
----
-
-## Mudanças no Código
-
-### 1. Webhook do Mercado Pago
-
-**Arquivo:** `supabase/functions/mercadopago-webhook/index.ts`
-
-Alterar a criação de conversa para incluir `purchase_id`:
+Adicionar atualizacao do `updated_at` apos envio de mensagem pelo comprador:
 
 ```typescript
-// ANTES
-const { data: insertedConv } = await supabase
-  .from('chat_conversations')
-  .insert({
-    buyer_user_id: purchase.user_id,
-    product_id: purchase.product_id,
-    owner_id: purchase.owner_id,
-    status: 'active',
-  })
+// Apos inserir a mensagem com sucesso (linha ~261)
+const { error } = await supabase.from('chat_messages').insert({...});
 
-// DEPOIS
-const { data: insertedConv } = await supabase
+if (error) throw error;
+
+// NOVO: Atualizar updated_at para mover conversa para o topo
+await supabase
   .from('chat_conversations')
-  .insert({
-    buyer_user_id: purchase.user_id,
-    product_id: purchase.product_id,
-    owner_id: purchase.owner_id,
-    purchase_id: purchase.id,  // NOVO
-    status: 'active',
-  })
+  .update({ updated_at: new Date().toISOString() })
+  .eq('id', conversationId);
+
+setNewMessage('');
 ```
-
-### 2. Componente PurchaseChat
-
-**Arquivo:** `src/components/PurchaseChat.tsx`
-
-Alterar a busca de conversa para usar `purchase_id`:
-
-```typescript
-// ANTES (busca por produto)
-const { data: existingConv } = await supabase
-  .from('chat_conversations')
-  .select('id')
-  .eq('buyer_user_id', user.id)
-  .eq('product_id', productId)
-  .maybeSingle();
-
-// DEPOIS (busca por compra específica)
-const { data: existingConv } = await supabase
-  .from('chat_conversations')
-  .select('id')
-  .eq('purchase_id', purchaseId)
-  .maybeSingle();
-```
-
-### 3. Edge Function send-purchase-delivery
-
-**Arquivo:** `supabase/functions/send-purchase-delivery/index.ts`
-
-Mesma alteração para buscar/criar chat por `purchase_id`.
-
-### 4. Hook useChats (Admin)
-
-**Arquivo:** `src/hooks/useChats.tsx`
-
-Atualizar para incluir `purchase_id` nos dados retornados.
 
 ---
 
-## Fluxo Após Mudança
+### Arquivo: `src/pages/admin/AdminChats.tsx`
 
-```text
-Compra 1: 17:41 
-    │
-    ▼
-Chat A criado (purchase_id = compra_1)
-    │
-    ▼
-Entrega: "Conta 1..." → Chat A
+#### Mudanca 1: Importar componentes de redimensionamento
 
-Compra 2: 01:22
-    │
-    ▼
-Chat B criado (purchase_id = compra_2)
-    │
-    ▼
-Entrega: "Conta 2..." → Chat B
-
-Resultado: Cada compra tem seu próprio chat ✅
+```typescript
+import { 
+  ResizablePanelGroup, 
+  ResizablePanel, 
+  ResizableHandle 
+} from '@/components/ui/resizable';
 ```
+
+#### Mudanca 2: Adicionar indicador de nao lido ao lado do nome
+
+Na linha ~410, onde mostra o nome do comprador:
+
+```tsx
+<div className="flex items-center gap-2">
+  <span className={`truncate ${conv.unread_count && conv.unread_count > 0 ? 'font-bold text-foreground' : 'font-medium'}`}>
+    {conv.buyer_profile?.full_name || 'Comprador'}
+  </span>
+  {/* Bolinha verde pulsante para nao lidos */}
+  {conv.unread_count && conv.unread_count > 0 && (
+    <span className="h-2.5 w-2.5 rounded-full bg-[#25D366] animate-pulse flex-shrink-0" />
+  )}
+</div>
+```
+
+#### Mudanca 3: Layout redimensionavel (desktop)
+
+Estrutura atual:
+```text
++------------------+---------------------------+
+|  Lista (w-80)    |     Area do Chat          |
+|  (fixa)          |                           |
++------------------+---------------------------+
+```
+
+Nova estrutura com ResizablePanelGroup:
+```text
++------------------+|+---------------------------+
+|  Lista           ||     Area do Chat          |
+|  (20-40%)        ||     (restante)            |
+|                  ||                           |
++------------------+|+---------------------------+
+                   ^
+                   Barra arrastavel
+                   Cursor: col-resize (←→)
+```
+
+Codigo para desktop:
+```tsx
+{/* Desktop: Layout redimensionavel */}
+<div className="hidden md:flex flex-1 h-screen">
+  <ResizablePanelGroup direction="horizontal">
+    <ResizablePanel defaultSize={25} minSize={15} maxSize={40}>
+      {/* Lista de conversas */}
+    </ResizablePanel>
+    
+    <ResizableHandle className="hover:bg-primary/20 transition-colors cursor-col-resize" />
+    
+    <ResizablePanel defaultSize={75}>
+      {/* Area do chat */}
+    </ResizablePanel>
+  </ResizablePanelGroup>
+</div>
+```
+
+O `ResizableHandle` automaticamente:
+- Muda o cursor para "col-resize" (setinha dupla ←→)
+- Permite arrastar para redimensionar
+- Respeita limites minimo (15%) e maximo (40%)
 
 ---
 
 ## Arquivos a Modificar
 
-| Arquivo | Ação |
-|---------|------|
-| SQL Migration | Adicionar `purchase_id`, remover índice antigo, criar novo |
-| `supabase/functions/mercadopago-webhook/index.ts` | Criar chat com `purchase_id` |
-| `supabase/functions/send-purchase-delivery/index.ts` | Buscar chat por `purchase_id` |
-| `src/components/PurchaseChat.tsx` | Buscar/criar chat por `purchaseId` |
-| `src/hooks/useChats.tsx` | Incluir `purchase_id` nas queries |
+| Arquivo | Mudanca |
+|---------|---------|
+| `src/components/PurchaseChat.tsx` | Atualizar `updated_at` apos envio de mensagem |
+| `src/pages/admin/AdminChats.tsx` | Adicionar bolinha de nao lido + layout redimensionavel |
 
 ---
 
-## Resultado Esperado
+## Comportamento Final
 
-| Cenário | Antes | Depois |
-|---------|-------|--------|
-| 2 compras do mesmo produto | 1 chat compartilhado | 2 chats separados |
-| Mensagens de entrega | Misturadas | Cada uma no seu chat |
-| Histórico de compra | Confuso | Claro e organizado |
-| Admin vê chats | Por produto | Por compra individual |
+| Funcionalidade | Resultado |
+|----------------|-----------|
+| Comprador envia mensagem | Conversa sobe para o topo da lista |
+| Mensagem nao lida | Bolinha verde pulsante ao lado do nome |
+| Desktop | Barra arrastavel entre lista e chat |
+| Mobile | Layout normal (sem redimensionamento) |
+| Cursor na borda | Muda para setinha dupla (←→) |
