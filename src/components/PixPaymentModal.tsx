@@ -122,17 +122,6 @@ const PixPaymentModal = ({
     }
   }, [isOpen]);
 
-  // Handle manual confirmation (for testing or if webhook fails)
-  const handleManualConfirm = () => {
-    navigate('/payment-success', {
-      state: {
-        purchaseIds: paymentData?.purchase_ids,
-        productId,
-        productName,
-        offerName,
-      },
-    });
-  };
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -240,15 +229,6 @@ const PixPaymentModal = ({
                 </p>
               </div>
 
-              {/* Manual confirm button (for testing) */}
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                className="w-full text-xs"
-                onClick={handleManualConfirm}
-              >
-                Já fiz o pagamento
-              </Button>
             </>
           )}
         </div>
