@@ -246,31 +246,17 @@ serve(async (req) => {
 
                 console.log('Using conversation:', conversationId);
 
-                // 3. Check if auto message already exists for this conversation
-                const { data: existingMsg } = await supabase
-                  .from('chat_messages')
-                  .select('id')
-                  .eq('conversation_id', conversationId)
-                  .eq('is_auto_message', true)
-                  .limit(1);
+                // 3. Fetch accounts based on purchase quantity (NEW LOGIC)
+                const quantityNeeded = purchase.quantity || 1;
+                console.log('Fetching', quantityNeeded, 'account(s) from stock');
 
-                if (existingMsg && existingMsg.length > 0) {
-                  console.log('Auto message already exists for conversation:', conversationId);
-                  continue;
-                }
-
-                // 4. Try to get an account from the stock first (NEW LOGIC)
-                let autoMessage: string | null = null;
-                let usedAccountId: string | null = null;
-
-                // Build query for product_accounts
                 let accountQuery = supabase
                   .from('product_accounts')
                   .select('id, content')
                   .eq('product_id', purchase.product_id)
                   .eq('status', 'available')
                   .order('position', { ascending: true })
-                  .limit(1);
+                  .limit(quantityNeeded);
 
                 // Filter by offer_name
                 if (product.has_multiple_offers && purchase.offer_name) {
@@ -279,15 +265,52 @@ serve(async (req) => {
                   accountQuery = accountQuery.is('offer_name', null);
                 }
 
-                const { data: accountData, error: accountError } = await accountQuery.single();
+                const { data: accountsData, error: accountError } = await accountQuery;
 
-                if (!accountError && accountData) {
-                  const account = accountData as ProductAccount;
-                  autoMessage = account.content;
-                  usedAccountId = account.id;
-                  console.log('Found account in stock:', account.id);
+                const accounts = (accountsData || []) as ProductAccount[];
+                console.log('Found', accounts.length, 'account(s) in stock for quantity', quantityNeeded);
+
+                // 4. Send messages for each account found
+                if (accounts.length > 0) {
+                  for (let i = 0; i < accounts.length; i++) {
+                    const account = accounts[i];
+                    const messagePrefix = accounts.length > 1 
+                      ? `📦 *Conta ${i + 1}/${accounts.length}*\n\n` 
+                      : '';
+                    
+                    const { error: msgError } = await supabase
+                      .from('chat_messages')
+                      .insert({
+                        conversation_id: conversationId,
+                        sender_id: purchase.owner_id,
+                        sender_type: 'admin',
+                        content: messagePrefix + account.content,
+                        is_auto_message: true,
+                      });
+
+                    if (msgError) {
+                      console.error('Error sending auto message for account', i + 1, ':', msgError);
+                    } else {
+                      console.log('Sent account', i + 1, 'of', accounts.length, 'for purchase:', purchase.id);
+                      
+                      // Delete the account from stock (it's been delivered)
+                      const { error: deleteError } = await supabase
+                        .from('product_accounts')
+                        .delete()
+                        .eq('id', account.id);
+
+                      if (deleteError) {
+                        console.error('Error deleting account from stock:', deleteError);
+                      } else {
+                        console.log('Account removed from stock:', account.id);
+                      }
+                    }
+                  }
                 } else {
-                  console.log('No account in stock, using fallback message');
+                  // No accounts in stock, try fallback message
+                  console.log('No accounts in stock, trying fallback message');
+                  
+                  let autoMessage: string | null = null;
                   
                   // Fallback to offer-specific or product default message
                   if (product.has_multiple_offers && purchase.offer_name && Array.isArray(product.offers)) {
@@ -318,56 +341,41 @@ serve(async (req) => {
                     autoMessage = product.auto_chat_message;
                     console.log('Using product default fallback message');
                   }
-                }
 
-                // 5. Send auto message if we have one
-                if (autoMessage) {
-                  const { error: msgError } = await supabase
-                    .from('chat_messages')
-                    .insert({
-                      conversation_id: conversationId,
-                      sender_id: purchase.owner_id,
-                      sender_type: 'admin',
-                      content: autoMessage,
-                      is_auto_message: true,
-                    });
+                  if (autoMessage) {
+                    const { error: msgError } = await supabase
+                      .from('chat_messages')
+                      .insert({
+                        conversation_id: conversationId,
+                        sender_id: purchase.owner_id,
+                        sender_type: 'admin',
+                        content: autoMessage,
+                        is_auto_message: true,
+                      });
 
-                  if (msgError) {
-                    console.error('Error sending auto message:', msgError);
-                  } else {
-                    console.log('Sent auto message for purchase:', purchase.id);
-                    
-                    // 6. If we used an account from stock, mark it as delivered and delete it
-                    if (usedAccountId) {
-                      // Delete the account from stock (it's been delivered)
-                      const { error: deleteError } = await supabase
-                        .from('product_accounts')
-                        .delete()
-                        .eq('id', usedAccountId);
-
-                      if (deleteError) {
-                        console.error('Error deleting account from stock:', deleteError);
-                      } else {
-                        console.log('Account removed from stock:', usedAccountId);
-                      }
+                    if (msgError) {
+                      console.error('Error sending fallback message:', msgError);
+                    } else {
+                      console.log('Sent fallback message for purchase:', purchase.id);
                     }
-                    
-                    // Update conversation's updated_at to show it at the top of the list
-                    await supabase
-                      .from('chat_conversations')
-                      .update({ updated_at: new Date().toISOString() })
-                      .eq('id', conversationId);
+                  } else {
+                    console.log('No auto message configured for purchase:', purchase.id);
                   }
-                } else {
-                  console.log('No auto message configured for purchase:', purchase.id);
                 }
+
+                // Update conversation's updated_at to show it at the top of the list
+                await supabase
+                  .from('chat_conversations')
+                  .update({ updated_at: new Date().toISOString() })
+                  .eq('id', conversationId);
+
               } catch (chatError) {
                 console.error('Error in chat creation flow:', chatError);
               }
             }
           }
 
-          // 7. Get buyer profile for notification
+          // 5. Get buyer profile for notification
           const { data: buyerProfile } = await supabase
             .from('profiles')
             .select('full_name, email')
@@ -435,13 +443,11 @@ serve(async (req) => {
       }
     }
 
-    return new Response(
-      JSON.stringify({ received: true }),
-      {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 200,
-      }
-    );
+    return new Response(JSON.stringify({ received: true }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status: 200,
+    });
+
   } catch (error: unknown) {
     console.error('Webhook error:', error);
     const errorMessage = error instanceof Error ? error.message : 'Internal server error';
@@ -449,7 +455,7 @@ serve(async (req) => {
       JSON.stringify({ error: errorMessage }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 200, // Return 200 to prevent retries
+        status: 500,
       }
     );
   }
