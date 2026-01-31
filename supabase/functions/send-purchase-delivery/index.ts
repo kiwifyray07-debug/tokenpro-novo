@@ -223,9 +223,7 @@ serve(async (req) => {
       
       for (let i = 0; i < accounts.length; i++) {
         const account = accounts[i];
-        const messagePrefix = accounts.length > 1 
-          ? `📦 *Conta ${i + 1}/${accounts.length}*\n\n` 
-          : '';
+        // Enviar apenas o conteúdo do estoque, sem prefixo
         
         const { error: msgError } = await supabase
           .from('chat_messages')
@@ -233,7 +231,7 @@ serve(async (req) => {
             conversation_id: conversationId,
             sender_id: purchase.owner_id,
             sender_type: 'admin',
-            content: messagePrefix + account.content,
+            content: account.content,
             is_auto_message: true,
           });
 
