@@ -115,7 +115,7 @@ serve(async (req) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: "Token Pro <onboarding@resend.dev>",
+        from: "Token Pro <noreply@estruturadigitaldevendas.com>",
         to: [ownerEmail],
         subject: `💰 Venda Aprovada - ${productInfo}${quantityInfo}`,
         html: emailHtml,
