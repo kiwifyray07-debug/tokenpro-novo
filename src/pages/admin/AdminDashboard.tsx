@@ -122,10 +122,12 @@ const AdminDashboard = () => {
   });
 
   useEffect(() => {
-    if (!authLoading && !user) {
-      navigate('/login');
-    } else if (!authLoading && !isAdmin) {
-      navigate('/');
+    if (authLoading) return;
+    
+    if (!user) {
+      navigate('/login', { replace: true });
+    } else if (!isAdmin) {
+      navigate('/', { replace: true });
     }
   }, [isAdmin, authLoading, user, navigate]);
 
