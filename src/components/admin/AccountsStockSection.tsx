@@ -1,15 +1,17 @@
 import { useState, useEffect } from 'react';
-import { Package, Plus, Trash2, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
+import { Package, Plus, Trash2, ChevronDown, ChevronUp, Pencil, Copy } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProductAccounts, useCreateAccount, useDeleteAccount, useUpdateAccount, ProductAccount } from '@/hooks/useProductAccounts';
 import { useAuth } from '@/hooks/useAuth';
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
 import EditAccountDialog from '@/components/EditAccountDialog';
+import { toast } from 'sonner';
 
 interface AccountsStockSectionProps {
   productId: string;
@@ -24,6 +26,7 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
   const [isOpen, setIsOpen] = useState(true);
   const [accountToDelete, setAccountToDelete] = useState<ProductAccount | null>(null);
   const [accountToEdit, setAccountToEdit] = useState<ProductAccount | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   
   const { data: accounts = [], isLoading } = useProductAccounts(productId, offerName);
   const createAccount = useCreateAccount();
@@ -70,6 +73,25 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
       productId,
     });
     setAccountToEdit(null);
+  };
+
+  const handleDuplicateAccount = async (account: ProductAccount) => {
+    if (!user) return;
+    
+    setDuplicatingId(account.id);
+    try {
+      await createAccount.mutateAsync({
+        product_id: account.product_id,
+        offer_name: account.offer_name,
+        content: account.content,
+        owner_id: user.id,
+      });
+      toast.success('Conta duplicada com sucesso');
+    } catch (error) {
+      console.error('Error duplicating account:', error);
+    } finally {
+      setDuplicatingId(null);
+    }
   };
 
   if (isNewProduct) {
@@ -142,28 +164,55 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
                             {account.content}
                           </pre>
                         </div>
-                        <div className="flex gap-1 shrink-0">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                            onClick={() => setAccountToEdit(account)}
-                            disabled={updateAccount.isPending}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-destructive hover:text-destructive"
-                            onClick={() => setAccountToDelete(account)}
-                            disabled={deleteAccount.isPending}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
+                        <TooltipProvider>
+                          <div className="flex gap-1 shrink-0">
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-muted-foreground hover:text-primary"
+                                  onClick={() => handleDuplicateAccount(account)}
+                                  disabled={duplicatingId === account.id}
+                                >
+                                  <Copy className="h-4 w-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>Duplicar</TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                                  onClick={() => setAccountToEdit(account)}
+                                  disabled={updateAccount.isPending}
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>Editar</TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-destructive hover:text-destructive"
+                                  onClick={() => setAccountToDelete(account)}
+                                  disabled={deleteAccount.isPending}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>Excluir</TooltipContent>
+                            </Tooltip>
+                          </div>
+                        </TooltipProvider>
                       </div>
                     </div>
                   ))}
