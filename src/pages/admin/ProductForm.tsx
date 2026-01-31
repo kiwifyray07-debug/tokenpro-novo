@@ -64,10 +64,13 @@ const ProductForm = () => {
   const [offerToDeleteIndex, setOfferToDeleteIndex] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!authLoading && !user) {
-      navigate('/login');
-    } else if (!authLoading && !isAdmin) {
-      navigate('/');
+    // Only redirect if auth has finished loading AND user is definitively not authorized
+    if (authLoading) return;
+    
+    if (!user) {
+      navigate('/login', { replace: true });
+    } else if (!isAdmin) {
+      navigate('/', { replace: true });
     }
   }, [isAdmin, authLoading, user, navigate]);
 
