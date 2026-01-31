@@ -3,28 +3,50 @@ import ProductCard from '@/components/ProductCard';
 import { useProducts } from '@/hooks/useProducts';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSearchParams } from 'react-router-dom';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import CategoryFilter from '@/components/CategoryFilter';
 
 const Index = () => {
   const { data: products, isLoading, error } = useProducts();
   const [searchParams] = useSearchParams();
   const searchTerm = searchParams.get('q') || '';
+  const [selectedCategory, setSelectedCategory] = useState('todos');
 
-  // Filter products based on search term
+  // Filter products based on search term and category
   const filteredProducts = useMemo(() => {
     if (!products) return [];
-    if (!searchTerm.trim()) return products;
     
-    const normalizedSearch = searchTerm.toLowerCase().trim();
-    return products.filter(product => 
-      product.name.toLowerCase().includes(normalizedSearch) ||
-      product.description?.toLowerCase().includes(normalizedSearch) ||
-      product.category.toLowerCase().includes(normalizedSearch)
-    );
-  }, [products, searchTerm]);
+    let result = products;
+    
+    // Filter by category
+    if (selectedCategory !== 'todos') {
+      result = result.filter(product => 
+        product.category.toLowerCase() === selectedCategory.toLowerCase()
+      );
+    }
+    
+    // Filter by search term
+    if (searchTerm.trim()) {
+      const normalizedSearch = searchTerm.toLowerCase().trim();
+      result = result.filter(product => 
+        product.name.toLowerCase().includes(normalizedSearch) ||
+        product.description?.toLowerCase().includes(normalizedSearch)
+      );
+    }
+    
+    return result;
+  }, [products, searchTerm, selectedCategory]);
 
   return (
     <main className="container py-8">
+      {/* Category Filter */}
+      <div className="mb-6">
+        <CategoryFilter 
+          selectedCategory={selectedCategory} 
+          onCategoryChange={setSelectedCategory} 
+        />
+      </div>
+
       {/* Section Title */}
       <div className="flex items-center gap-2 mb-6">
         {searchTerm ? (
