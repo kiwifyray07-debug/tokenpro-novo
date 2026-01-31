@@ -410,18 +410,32 @@ export const useOneSignal = () => {
           setIsInitialized(true);
         }
 
+        // First request native push permission (before any opt-in)
+        // This triggers the iOS/browser permission prompt
+        console.log('🔔 Solicitando permissão nativa do navegador...');
+        try {
+          const permission = await Notification.requestPermission();
+          console.log('📋 Resultado da permissão nativa:', permission);
+          if (permission !== 'granted') {
+            console.error('❌ Usuário não concedeu permissão');
+            return false;
+          }
+        } catch (e) {
+          console.log('⚠️ Erro ao solicitar permissão nativa:', e);
+        }
+
         await OneSignal.login(user.id);
 
-        // Shows the slidedown + triggers the native browser prompt when applicable
+        // Shows the slidedown (may be no-op if permission already granted)
         await OneSignal.Slidedown?.promptPush?.();
 
         // CRITICAL: Create a fresh opt-in subscription
         console.log('✅ Criando nova subscrição opt-in...');
         await OneSignal?.User?.PushSubscription?.optIn?.();
         
-        // Wait longer for Player ID registration
-        console.log('⏳ Aguardando registro do Player ID (5s)...');
-        await new Promise(resolve => setTimeout(resolve, 5000));
+        // Wait longer for Player ID registration (iOS needs more time)
+        console.log('⏳ Aguardando registro do Player ID (7s para iOS)...');
+        await new Promise(resolve => setTimeout(resolve, 7000));
 
         await syncStatus(OneSignal);
         return true;
@@ -474,7 +488,7 @@ export const useOneSignal = () => {
       }
       
       const ok = await withOneSignal(async (OneSignal) => {
-        // Step 1: Complete logout and opt-out to remove "unsubscribed" state
+        // Step 1: Complete logout to detach external_user_id
         try {
           await OneSignal.logout();
           console.log('✅ Logout do external user ID realizado');
@@ -483,10 +497,24 @@ export const useOneSignal = () => {
         }
         
         // Step 2: Wait a bit to avoid race conditions
-        console.log('⏳ Aguardando (1.5s)...');
-        await new Promise(resolve => setTimeout(resolve, 1500));
+        console.log('⏳ Aguardando (1s)...');
+        await new Promise(resolve => setTimeout(resolve, 1000));
 
-        // Step 3: Re-login with user ID
+        // Step 3: First request native push permission (before any opt-in)
+        // This triggers the iOS/browser permission prompt
+        console.log('🔔 Solicitando permissão nativa do navegador...');
+        try {
+          const permission = await Notification.requestPermission();
+          console.log('📋 Resultado da permissão nativa:', permission);
+          if (permission !== 'granted') {
+            console.error('❌ Usuário não concedeu permissão');
+            return false;
+          }
+        } catch (e) {
+          console.log('⚠️ Erro ao solicitar permissão nativa:', e);
+        }
+
+        // Step 4: Re-login with user ID (creates fresh association)
         try {
           await OneSignal.login(user.id);
           console.log('✅ Re-login realizado com user ID:', user.id);
@@ -495,27 +523,26 @@ export const useOneSignal = () => {
           throw e;
         }
         
-        // Step 4: Request permission again (shows browser prompt if needed)
+        // Step 5: Use OneSignal's slidedown (may be no-op if permission already granted)
         try {
-          console.log('🔔 Solicitando permissão novamente...');
           await OneSignal.Slidedown?.promptPush?.();
         } catch (e) {
           console.log('⚠️ Slidedown não disponível (pode ser normal)');
         }
         
-        // Step 5: Create fresh opt-in subscription
-        console.log('✅ Criando nova subscrição...');
+        // Step 6: Create fresh opt-in subscription
+        console.log('✅ Criando nova subscrição opt-in...');
         try {
-        await OneSignal?.User?.PushSubscription?.optIn?.();
+          await OneSignal?.User?.PushSubscription?.optIn?.();
           console.log('✅ Opt-in realizado');
         } catch (e) {
           console.log('❌ Erro no opt-in:', e);
           throw e;
         }
         
-        // Step 6: Verify final status
-        console.log('⏳ Aguardando registro do Player ID (5s)...');
-        await new Promise(resolve => setTimeout(resolve, 5000));
+        // Step 7: Verify final status (wait longer for iOS)
+        console.log('⏳ Aguardando registro do Player ID (7s para iOS)...');
+        await new Promise(resolve => setTimeout(resolve, 7000));
         
         await syncStatus(OneSignal);
 
@@ -525,7 +552,8 @@ export const useOneSignal = () => {
         console.log('🎯 Status final:', { isOptedIn, playerId });
         
         if (!playerId) {
-          console.error('❌ Player ID ainda não registrado após 5s');
+          console.error('❌ Player ID ainda não registrado após aguardar');
+          return false;
         }
         
         return true;
