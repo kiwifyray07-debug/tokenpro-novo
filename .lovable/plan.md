@@ -1,102 +1,148 @@
 
-# Plano: Resolver Notificações Push no iOS (Sem Safari Web ID)
+# Plano: Enviar E-mail de Venda Aprovada via Resend
 
-## Diagnóstico Atualizado
+## Resumo
 
-Após analisar suas screenshots do painel OneSignal e a documentação oficial, descobri:
+Quando uma venda for aprovada pelo Mercado Pago, você receberá um e-mail com:
+- Nome do produto vendido
+- Valor da venda
+- Nome do comprador
+- Link direto para o chat com o cliente
 
-1. **Safari Web ID NÃO é necessário** para seu caso - esse parâmetro só é usado quando você ativa "Upload your own .p12 certificate" (que está desativado nas suas configurações)
+## Pré-requisitos
 
-2. Para iOS 16.4+, o OneSignal usa o **protocolo Web Push padrão** (W3C Push API), não o antigo Safari Push
+### 1. Configurar Conta Resend
 
-3. A documentação oficial do OneSignal menciona um **problema conhecido**: "Some developers report occasional reliability issues where iOS web push notifications may work initially but then stop unexpectedly"
+Você precisa:
+1. Criar conta em https://resend.com (se ainda não tiver)
+2. Validar seu domínio em https://resend.com/domains
+3. Criar uma API Key em https://resend.com/api-keys
+4. Me passar a API Key para eu adicionar como secret
 
-4. O diagnóstico mostra que a **permissão foi concedida**, mas o **ID do Dispositivo não foi registrado** - isso indica que o token de push do iOS não está sendo capturado corretamente
+## Implementação Técnica
 
-## Causa Provável
+### 1. Adicionar Secret `RESEND_API_KEY`
 
-O problema pode ser:
-- Cache corrompido do PWA no iOS
-- Estado inconsistente do OneSignal salvo localmente
-- Bug conhecido do iOS Web Push
+Vou solicitar que você adicione a API Key do Resend como secret no projeto.
 
-## Solução em Duas Partes
+### 2. Criar Edge Function `send-sale-email`
 
-### Parte 1: Limpeza Completa no iPhone (Você Precisa Fazer)
-
-Faça o seguinte no iPhone:
-
-1. **Remova o app Token Pro da tela inicial**
-2. Vá em **Ajustes > Safari > Limpar Histórico e Dados**
-3. Reinicie o Safari
-4. Acesse https://tokenpro.site novamente
-5. Adicione à Tela de Início novamente
-6. Abra o app pela tela inicial
-7. Ative as notificações
-
-### Parte 2: Melhorias no Código (Eu Vou Implementar)
-
-Vou fazer ajustes para melhorar a estabilidade no iOS:
-
-#### 2.1 Adicionar Logging Detalhado no iOS
-
-Vou adicionar mais logs específicos para diagnosticar o que está acontecendo no iOS Safari quando o token não é capturado.
-
-#### 2.2 Forçar Re-registro Após Opt-In no iOS
-
-Modificar o `useOneSignal.tsx` para detectar iOS e aplicar uma sequência especial:
+Nova função para enviar o e-mail de venda:
 
 ```typescript
-// Detectar iOS PWA
-const isIOSPWA = () => {
-  const ua = navigator.userAgent;
-  const isIOS = /iPad|iPhone|iPod/i.test(ua);
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches 
-    || (window.navigator as any).standalone === true;
-  return isIOS && isStandalone;
-};
+// supabase/functions/send-sale-email/index.ts
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { Resend } from "npm:resend@4.0.0";
 
-// No opt-in, aguardar mais tempo no iOS
-const playerId = await waitForPlayerId(OneSignal, isIOSPWA() ? 30000 : 15000);
+interface SaleEmailRequest {
+  ownerEmail: string;
+  productName: string;
+  amount: number;
+  buyerName: string;
+  chatUrl: string;
+}
+
+serve(async (req) => {
+  const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
+  
+  const { ownerEmail, productName, amount, buyerName, chatUrl } = await req.json();
+  
+  await resend.emails.send({
+    from: "Token Pro <vendas@seudominio.com>",
+    to: [ownerEmail],
+    subject: `💰 Venda Aprovada - ${productName}`,
+    html: `
+      <h1>Nova Venda Aprovada!</h1>
+      <p><strong>Produto:</strong> ${productName}</p>
+      <p><strong>Valor:</strong> R$ ${amount.toFixed(2)}</p>
+      <p><strong>Comprador:</strong> ${buyerName}</p>
+      <br/>
+      <a href="${chatUrl}" style="background:#22c55e;color:white;padding:12px 24px;text-decoration:none;border-radius:8px;">
+        Abrir Chat com Cliente
+      </a>
+    `,
+  });
+  
+  return new Response(JSON.stringify({ success: true }));
+});
 ```
 
-#### 2.3 Adicionar Retry Automático
+### 3. Modificar Webhook do Mercado Pago
 
-Se o Player ID não for obtido na primeira tentativa, tentar novamente após alguns segundos:
+Adicionar chamada para enviar e-mail após venda aprovada:
 
 ```typescript
-if (!playerId && isIOSPWA()) {
-  console.log('🔄 iOS: Tentando novamente...');
-  await new Promise(r => setTimeout(r, 3000));
-  await OneSignal.User.PushSubscription.optIn();
-  playerId = await waitForPlayerId(OneSignal, 20000);
+// No mercadopago-webhook/index.ts, após criar o chat:
+
+// Buscar e-mail do owner
+const { data: ownerProfile } = await supabase
+  .from('profiles')
+  .select('email')
+  .eq('user_id', purchase.owner_id)
+  .single();
+
+// Enviar e-mail de venda
+if (ownerProfile?.email && conversationId) {
+  await fetch(`${supabaseUrl}/functions/v1/send-sale-email`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${supabaseServiceKey}`,
+    },
+    body: JSON.stringify({
+      ownerEmail: ownerProfile.email,
+      productName: purchase.product_name,
+      amount: purchase.total_price,
+      buyerName: buyerProfile?.full_name || buyerProfile?.email || 'Cliente',
+      chatUrl: `https://tokenpro.site/admin/chats?conv=${conversationId}`,
+    }),
+  });
 }
 ```
 
-#### 2.4 Mostrar Diagnóstico Mais Claro
+### 4. Atualizar `supabase/config.toml`
 
-Atualizar o painel de diagnóstico para mostrar se é iOS PWA e sugerir a limpeza completa se o Player ID não registrar.
+Adicionar a nova função com `verify_jwt = false` para permitir chamadas internas:
 
-## Por Que o Outro App Funciona?
+```toml
+[functions.send-sale-email]
+verify_jwt = false
+```
 
-O seu outro app (checkout) pode estar funcionando por diferentes motivos:
-- Foi instalado "limpo" sem cache anterior
-- Usa uma versão diferente do OneSignal SDK
-- Não tem conflito de Service Workers
-- O dispositivo registrou corretamente na primeira vez
+## Fluxo Completo
 
-## Resumo Técnico
+```
+Pagamento Aprovado (Mercado Pago)
+        ↓
+Webhook recebe confirmação
+        ↓
+Atualiza status da compra
+        ↓
+Cria chat automaticamente
+        ↓
+Busca e-mail do dono da loja
+        ↓
+Envia e-mail via Resend
+        ↓
+Você recebe e-mail com link do chat
+```
 
-| Componente | Mudança |
-|------------|---------|
-| `useOneSignal.tsx` | Detecção de iOS PWA, timeout maior, retry automático |
-| Diagnóstico | Mensagem clara sobre iOS e sugestão de limpeza |
-| Safari Web ID | NÃO é necessário (confirmado pela documentação) |
+## Arquivos a Serem Modificados
+
+| Arquivo | Ação |
+|---------|------|
+| `supabase/functions/send-sale-email/index.ts` | Criar (nova edge function) |
+| `supabase/functions/mercadopago-webhook/index.ts` | Modificar (adicionar chamada de e-mail) |
+| `supabase/config.toml` | Modificar (adicionar nova função) |
 
 ## Próximos Passos
 
-1. **Primeiro**: Você faz a limpeza completa no iPhone (Parte 1)
-2. **Depois**: Eu implemento as melhorias no código (Parte 2)
-3. **Teste**: Você reinstala e testa novamente
+1. **Você**: Acessa https://resend.com e cria/obtém a API Key
+2. **Eu**: Adiciono a secret e implemento o código
+3. **Você**: Testa fazendo uma compra de teste
 
-Se após a limpeza o problema persistir, as melhorias no código vão ajudar a diagnosticar exatamente onde está falhando.
+## Sobre o Domínio do Resend
+
+O e-mail será enviado de um endereço como `vendas@seudominio.com`. Para isso funcionar:
+- Você precisa validar um domínio no Resend
+- Ou, para testes, o Resend permite enviar de `onboarding@resend.dev` (mas só para seu próprio e-mail)
