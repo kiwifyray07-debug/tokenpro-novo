@@ -14,6 +14,17 @@ export interface Store {
   updated_at: string;
 }
 
+// Interface pública da loja (sem owner_id)
+export interface StorePublic {
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  description: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 // Hook para buscar a loja do admin atual
 export const useMyStore = () => {
   const { user, isAdmin } = useAuth();
@@ -41,19 +52,18 @@ export const useMyStore = () => {
   });
 };
 
-// Hook para buscar loja por slug (para a loja pública)
+// Hook para buscar loja por slug (para a loja pública) - usa função RPC segura
 export const useStoreBySlug = (slug: string) => {
   return useQuery({
     queryKey: ['store', 'slug', slug],
     queryFn: async () => {
+      // Usar função RPC que não expõe owner_id
       const { data, error } = await supabase
-        .from('stores')
-        .select('*')
-        .eq('slug', slug)
+        .rpc('get_store_by_slug', { p_slug: slug })
         .single();
 
       if (error) throw error;
-      return data as Store;
+      return data as StorePublic;
     },
     enabled: !!slug,
   });

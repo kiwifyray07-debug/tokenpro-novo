@@ -571,6 +571,42 @@ export type Database = {
           user_full_name: string
         }[]
       }
+      get_products_by_store_slug: {
+        Args: { p_slug: string }
+        Returns: {
+          auto_chat_message: string | null
+          badge: string | null
+          badge_color: string | null
+          category: string
+          created_at: string
+          description: string | null
+          discount_percent: number | null
+          display_order: number | null
+          features: string[] | null
+          full_description: string | null
+          has_multiple_offers: boolean | null
+          id: string
+          image_url: string | null
+          instant_delivery: boolean | null
+          is_active: boolean | null
+          is_sold_out: boolean | null
+          name: string
+          offers: Json | null
+          original_price: number | null
+          owner_id: string
+          price: number
+          sold: number
+          stock: number
+          updated_at: string
+          video_url: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "products"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       get_public_reviews: {
         Args: { p_product_id: string }
         Returns: {
