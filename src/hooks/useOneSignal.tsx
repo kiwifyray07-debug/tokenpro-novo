@@ -24,6 +24,64 @@ const getBrowserNotificationPermission = () => {
 
 const isGranted = (permission: unknown) => permission === true || permission === 'granted';
 
+const buildOneSignalInitOptions = (appId: string) => ({
+  appId,
+  // Ensure OneSignal uses the app's PWA service worker (single SW per scope)
+  serviceWorkerPath: '/sw.js',
+  serviceWorkerUpdaterPath: '/sw.js',
+  serviceWorkerParam: { scope: '/' },
+  notifyButton: {
+    enable: true,
+    size: 'medium',
+    position: 'bottom-right',
+    showCredit: false,
+    text: {
+      'tip.state.unsubscribed': 'Receber notificações',
+      'tip.state.subscribed': 'Notificações ativadas',
+      'tip.state.blocked': 'Notificações bloqueadas',
+      'message.prenotify': 'Clique para receber notificações',
+      'message.action.subscribed': 'Obrigado por se inscrever!',
+      'message.action.resubscribed': 'Você está inscrito para notificações',
+      'message.action.unsubscribed': 'Você não receberá mais notificações',
+      'dialog.main.title': 'Gerenciar notificações',
+      'dialog.main.button.subscribe': 'ATIVAR',
+      'dialog.main.button.unsubscribe': 'DESATIVAR',
+      'dialog.blocked.title': 'Desbloquear notificações',
+      'dialog.blocked.message': 'Siga estas instruções para permitir notificações:',
+    },
+  },
+  welcomeNotification: {
+    title: 'Token Pro',
+    message: 'Obrigado por ativar as notificações!',
+  },
+  promptOptions: {
+    slidedown: {
+      prompts: [
+        {
+          type: 'push',
+          autoPrompt: false,
+          text: {
+            actionMessage: 'Deseja receber notificações de vendas e mensagens?',
+            acceptButton: 'Permitir',
+            cancelButton: 'Agora não',
+          },
+        },
+      ],
+    },
+  },
+});
+
+const waitForPlayerId = async (OneSignal: any, timeoutMs = 15000): Promise<string | null> => {
+  const start = Date.now();
+  // Poll until OneSignal assigns the subscription id ("Player ID")
+  while (Date.now() - start < timeoutMs) {
+    const id = OneSignal?.User?.PushSubscription?.id || null;
+    if (id) return id;
+    await new Promise((r) => setTimeout(r, 750));
+  }
+  return null;
+};
+
 const withOneSignal = async <T,>(fn: (OneSignal: any) => Promise<T>): Promise<T> => {
   return new Promise<T>((resolve, reject) => {
     window.OneSignalDeferred = window.OneSignalDeferred || [];
@@ -120,6 +178,26 @@ export const useOneSignal = () => {
   });
   const appIdRef = useRef<string | null>(null);
 
+  const ensureInitialized = async (OneSignal: any, appId: string) => {
+    if (window.__tokenProOneSignalInitDone) return;
+
+    // CRITICAL: Wait for service worker to be ready before initializing OneSignal
+    const swReady = await waitForServiceWorker();
+    if (!swReady) {
+      console.error('❌ Service Worker não está pronto. OneSignal não pode inicializar.');
+      return;
+    }
+
+    try {
+      await OneSignal.init(buildOneSignalInitOptions(appId));
+    } catch (err) {
+      if (!isAlreadyInitializedError(err)) throw err;
+    }
+
+    window.__tokenProOneSignalInitDone = true;
+    setIsInitialized(true);
+  };
+
   const syncStatus = async (OneSignal: any) => {
     try {
       console.log('🔄 Sincronizando status do OneSignal...');
@@ -129,12 +207,14 @@ export const useOneSignal = () => {
 
       // v16: Device-User model
       const optedIn = OneSignal?.User?.PushSubscription?.optedIn;
-      setIsSubscribed(typeof optedIn === 'boolean' ? optedIn : granted);
+      const userId = OneSignal?.User?.onesignalId || null;
+      const playerId = OneSignal?.User?.PushSubscription?.id || null;
+      // IMPORTANT: Only consider "subscribed" when we have a real device subscription id.
+      const subscribed = Boolean(playerId) && (typeof optedIn === 'boolean' ? optedIn : granted);
+      setIsSubscribed(subscribed);
 
       // Collect diagnostic info
       const browserPerm = getBrowserNotificationPermission();
-      const userId = OneSignal?.User?.onesignalId || null;
-      const playerId = OneSignal?.User?.PushSubscription?.id || null;
       
       // Check service worker state
       let swState = 'not-supported';
@@ -156,7 +236,7 @@ export const useOneSignal = () => {
         oneSignalOptedIn: optedIn,
         userId,
         playerId,
-        isSubscribed: typeof optedIn === 'boolean' ? optedIn : granted,
+        isSubscribed: subscribed,
         serviceWorkerState: swState
       });
       
@@ -176,7 +256,8 @@ export const useOneSignal = () => {
       });
     } catch {
       console.error('❌ Erro ao sincronizar status');
-      setIsSubscribed(getBrowserNotificationPermission() === 'granted');
+      // If we fail to read OneSignal state, do NOT assume subscribed; require a device id.
+      setIsSubscribed(false);
       setDiagnosticInfo({
         browserPermission: getBrowserNotificationPermission(),
         oneSignalOptedIn: undefined,
@@ -222,72 +303,8 @@ export const useOneSignal = () => {
 
         window.OneSignalDeferred.push(async (OneSignal: any) => {
           try {
-            if (!window.__tokenProOneSignalInitDone) {
-              // CRITICAL: Wait for service worker to be ready before initializing OneSignal
-              const swReady = await waitForServiceWorker();
-              if (!swReady) {
-                console.error('❌ Service Worker não está pronto. OneSignal não pode inicializar.');
-                return;
-              }
-
-              console.log('🚀 Inicializando OneSignal com App ID:', appId);
-              
-              try {
-                await OneSignal.init({
-                  appId: appId,
-                  // Ensure OneSignal uses the app's PWA service worker (single SW per scope)
-                  serviceWorkerPath: '/sw.js',
-                  serviceWorkerUpdaterPath: '/sw.js',
-                  serviceWorkerParam: { scope: '/' },
-                  notifyButton: {
-                    enable: true,
-                    size: 'medium',
-                    position: 'bottom-right',
-                    showCredit: false,
-                    text: {
-                      'tip.state.unsubscribed': 'Receber notificações',
-                      'tip.state.subscribed': 'Notificações ativadas',
-                      'tip.state.blocked': 'Notificações bloqueadas',
-                      'message.prenotify': 'Clique para receber notificações',
-                      'message.action.subscribed': 'Obrigado por se inscrever!',
-                      'message.action.resubscribed': 'Você está inscrito para notificações',
-                      'message.action.unsubscribed': 'Você não receberá mais notificações',
-                      'dialog.main.title': 'Gerenciar notificações',
-                      'dialog.main.button.subscribe': 'ATIVAR',
-                      'dialog.main.button.unsubscribe': 'DESATIVAR',
-                      'dialog.blocked.title': 'Desbloquear notificações',
-                      'dialog.blocked.message': 'Siga estas instruções para permitir notificações:',
-                    },
-                  },
-                  welcomeNotification: {
-                    title: 'Token Pro',
-                    message: 'Obrigado por ativar as notificações!',
-                  },
-                  promptOptions: {
-                    slidedown: {
-                      prompts: [
-                        {
-                          type: 'push',
-                          autoPrompt: false,
-                          text: {
-                            actionMessage: 'Deseja receber notificações de vendas e mensagens?',
-                            acceptButton: 'Permitir',
-                            cancelButton: 'Agora não',
-                          },
-                        },
-                      ],
-                    },
-                  },
-                });
-              } catch (err) {
-                if (!isAlreadyInitializedError(err)) throw err;
-              }
-
-              window.__tokenProOneSignalInitDone = true;
-            }
-
-            setIsInitialized(true);
-            console.log('✅ OneSignal inicializado');
+            await ensureInitialized(OneSignal, appId);
+            console.log('✅ OneSignal inicializado (config consistente)');
 
             // Attach this browser subscription to the logged-in admin
             await OneSignal.login(user.id);
@@ -308,11 +325,8 @@ export const useOneSignal = () => {
               try {
                 await OneSignal?.User?.PushSubscription?.optIn?.();
                 console.log('✅ Opt-in forçado realizado');
-                
-                // Wait for Player ID to be generated
-                await new Promise(resolve => setTimeout(resolve, 3000));
-                
-                const newPlayerId = await OneSignal?.User?.PushSubscription?.id;
+
+                const newPlayerId = await waitForPlayerId(OneSignal, 15000);
                 console.log('🆔 Novo Player ID após opt-in:', newPlayerId);
               } catch (e) {
                 console.error('❌ Erro ao forçar opt-in:', e);
@@ -399,16 +413,8 @@ export const useOneSignal = () => {
       console.log('🔔 Solicitando permissão de notificação...');
       
       const ok = await withOneSignal(async (OneSignal) => {
-        // Ensure init (safe if already initialized)
-        if (!window.__tokenProOneSignalInitDone) {
-          try {
-            await OneSignal.init({ appId });
-          } catch (err) {
-            if (!isAlreadyInitializedError(err)) throw err;
-          }
-          window.__tokenProOneSignalInitDone = true;
-          setIsInitialized(true);
-        }
+        // Ensure init (ALWAYS with the same SW config)
+        await ensureInitialized(OneSignal, appId);
 
         // First request native push permission (before any opt-in)
         // This triggers the iOS/browser permission prompt
@@ -432,13 +438,12 @@ export const useOneSignal = () => {
         // CRITICAL: Create a fresh opt-in subscription
         console.log('✅ Criando nova subscrição opt-in...');
         await OneSignal?.User?.PushSubscription?.optIn?.();
-        
-        // Wait longer for Player ID registration (iOS needs more time)
-        console.log('⏳ Aguardando registro do Player ID (7s para iOS)...');
-        await new Promise(resolve => setTimeout(resolve, 7000));
+
+        const playerId = await waitForPlayerId(OneSignal, 20000);
+        console.log('🆔 Player ID após opt-in:', playerId);
 
         await syncStatus(OneSignal);
-        return true;
+        return Boolean(playerId);
       });
 
       if (!ok) return false;
@@ -488,6 +493,9 @@ export const useOneSignal = () => {
       }
       
       const ok = await withOneSignal(async (OneSignal) => {
+        // Ensure init (ALWAYS with the same SW config)
+        await ensureInitialized(OneSignal, appId);
+
         // Step 1: Complete logout to detach external_user_id
         try {
           await OneSignal.logout();
@@ -539,15 +547,14 @@ export const useOneSignal = () => {
           console.log('❌ Erro no opt-in:', e);
           throw e;
         }
-        
-        // Step 7: Verify final status (wait longer for iOS)
-        console.log('⏳ Aguardando registro do Player ID (7s para iOS)...');
-        await new Promise(resolve => setTimeout(resolve, 7000));
+
+        // Step 7: Verify final status (poll for iOS)
+        const playerId = await waitForPlayerId(OneSignal, 20000);
+        console.log('🆔 Player ID após re-inscrição:', playerId);
         
         await syncStatus(OneSignal);
 
         const isOptedIn = await OneSignal?.User?.PushSubscription?.optedIn;
-        const playerId = await OneSignal?.User?.PushSubscription?.id;
         
         console.log('🎯 Status final:', { isOptedIn, playerId });
         
