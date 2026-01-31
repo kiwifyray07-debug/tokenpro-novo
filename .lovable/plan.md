@@ -1,184 +1,170 @@
 
-# Plano: Edição de Estoque + Correções do Chat
+# Plano: Chat Separado por Compra
 
-## Resumo das Mudanças
+## Problema Identificado
 
-Este plano implementa a funcionalidade de edição de contas do estoque e corrige os problemas de mensagens duplicadas no chat.
-
----
-
-## 1. Funcionalidade de Edição de Estoque
-
-### Novo Componente: EditAccountDialog
-
-Criar um modal para editar o conteúdo de uma conta:
+O sistema atual tem um índice de unicidade na tabela `chat_conversations`:
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│           Editar Conta do Estoque                            │
-├──────────────────────────────────────────────────────────────┤
-│                                                              │
-│  ┌────────────────────────────────────────────────────────┐  │
-│  │ 🎁 Obrigado pela compra!                               │  │
-│  │                                                        │  │
-│  │ Email: usuario@email.com                               │  │
-│  │ Senha: novaSenha123                                    │  │
-│  └────────────────────────────────────────────────────────┘  │
-│                                                              │
-│              [Cancelar]        [Salvar]                      │
-└──────────────────────────────────────────────────────────────┘
+unique_conversation_per_buyer_product_owner (buyer_user_id, product_id, owner_id)
 ```
 
-### Novo Hook: useUpdateAccount
+Isso significa que só pode existir **1 chat por combinação comprador + produto + vendedor**, mesmo que o comprador faça múltiplas compras do mesmo produto.
 
-Adicionar mutation para atualizar conta no banco:
+Exemplo do que está acontecendo:
 
-```typescript
-export function useUpdateAccount() {
-  return useMutation({
-    mutationFn: async ({ accountId, content, productId }) => {
-      await supabase
-        .from('product_accounts')
-        .update({ content })
-        .eq('id', accountId);
-    },
-  });
-}
-```
+```text
+Compra 1: 17:41 → Chat criado
+Compra 2: 01:22 → Mesmo chat (conflito de unicidade)
 
-### Atualização: AccountsStockSection
-
-Adicionar ícone de lápis ao lado de cada conta:
-
-```
-┌───────────────────────────────────────────────────────────┐
-│ #1 (próxima)                                    ✏️   🗑️  │
-│ 🎁 Obrigado pela compra!                                  │
-│ Email: usuario@email.com                                  │
-│ Senha: abc123                                             │
-└───────────────────────────────────────────────────────────┘
+Resultado: 2 compras compartilham 1 chat
+           Mensagens misturadas de ambas as entregas
 ```
 
 ---
 
-## 2. Correção de Mensagens Duplicadas no Chat
+## Solução: Adicionar purchase_id à Conversa
 
-### Problema Atual
-
-O frontend (`PurchaseChat.tsx`) envia mensagens automáticas quando:
-- A conversa existe mas não tem mensagens (linhas 189-227)
-- Uma nova conversa é criada (linhas 278-314)
-
-Isso **duplica** o que o webhook já faz, gerando mensagens repetidas.
-
-### Solução
-
-Remover completamente a lógica de envio automático do frontend. O webhook é a única fonte de verdade para entregas.
-
-**Código a ser removido:**
-```typescript
-// Linhas 189-227: Verificação de mensagens existentes + envio
-if (!existingMessages || existingMessages.length === 0) {
-  // ... envia auto_chat_message (REMOVER)
-}
-
-// Linhas 278-314: Envio para nova conversa
-if (productId) {
-  // ... envia auto_chat_message (REMOVER)
-}
-```
+A solução é vincular cada chat a uma compra específica através de uma nova coluna `purchase_id`.
 
 ---
 
-## 3. Limpeza do Banco de Dados
+## Mudanças no Banco de Dados
 
-### Produtos com auto_chat_message
+### 1. Adicionar coluna purchase_id
 
-7 produtos ainda têm mensagens automáticas antigas que precisam ser limpas:
-
-| Produto | ID |
-|---------|-----|
-| CONTAS CRUNCHYROLL BARATAS | 4bb30fe5... |
-| CANVA PRO - VITALÍCIO | dc4bf5d6... |
-| CONTAS NETFLIX PREMIUM | c8e365da... |
-| CAP CUT PRO | 97e667d9... |
-| YOUTUBE PREMIUM | d50bc7d7... |
-| SPOTIFY PREMIUM 3M | 5795cfc2... |
-| PARAMOUNT PLUS | e8e53551... |
-
-**SQL para limpar:**
 ```sql
-UPDATE products SET auto_chat_message = NULL;
+ALTER TABLE chat_conversations 
+ADD COLUMN purchase_id uuid REFERENCES purchases(id);
+```
+
+### 2. Remover índice antigo e criar novo
+
+```sql
+DROP INDEX IF EXISTS unique_conversation_per_buyer_product_owner;
+
+CREATE UNIQUE INDEX unique_conversation_per_purchase 
+ON chat_conversations (purchase_id) 
+WHERE purchase_id IS NOT NULL;
+```
+
+Isso garante 1 chat por compra.
+
+### 3. Associar chats existentes às compras
+
+Migrar dados para vincular chats existentes às suas respectivas compras (quando possível).
+
+---
+
+## Mudanças no Código
+
+### 1. Webhook do Mercado Pago
+
+**Arquivo:** `supabase/functions/mercadopago-webhook/index.ts`
+
+Alterar a criação de conversa para incluir `purchase_id`:
+
+```typescript
+// ANTES
+const { data: insertedConv } = await supabase
+  .from('chat_conversations')
+  .insert({
+    buyer_user_id: purchase.user_id,
+    product_id: purchase.product_id,
+    owner_id: purchase.owner_id,
+    status: 'active',
+  })
+
+// DEPOIS
+const { data: insertedConv } = await supabase
+  .from('chat_conversations')
+  .insert({
+    buyer_user_id: purchase.user_id,
+    product_id: purchase.product_id,
+    owner_id: purchase.owner_id,
+    purchase_id: purchase.id,  // NOVO
+    status: 'active',
+  })
+```
+
+### 2. Componente PurchaseChat
+
+**Arquivo:** `src/components/PurchaseChat.tsx`
+
+Alterar a busca de conversa para usar `purchase_id`:
+
+```typescript
+// ANTES (busca por produto)
+const { data: existingConv } = await supabase
+  .from('chat_conversations')
+  .select('id')
+  .eq('buyer_user_id', user.id)
+  .eq('product_id', productId)
+  .maybeSingle();
+
+// DEPOIS (busca por compra específica)
+const { data: existingConv } = await supabase
+  .from('chat_conversations')
+  .select('id')
+  .eq('purchase_id', purchaseId)
+  .maybeSingle();
+```
+
+### 3. Edge Function send-purchase-delivery
+
+**Arquivo:** `supabase/functions/send-purchase-delivery/index.ts`
+
+Mesma alteração para buscar/criar chat por `purchase_id`.
+
+### 4. Hook useChats (Admin)
+
+**Arquivo:** `src/hooks/useChats.tsx`
+
+Atualizar para incluir `purchase_id` nos dados retornados.
+
+---
+
+## Fluxo Após Mudança
+
+```text
+Compra 1: 17:41 
+    │
+    ▼
+Chat A criado (purchase_id = compra_1)
+    │
+    ▼
+Entrega: "Conta 1..." → Chat A
+
+Compra 2: 01:22
+    │
+    ▼
+Chat B criado (purchase_id = compra_2)
+    │
+    ▼
+Entrega: "Conta 2..." → Chat B
+
+Resultado: Cada compra tem seu próprio chat ✅
 ```
 
 ---
 
-## 4. Verificação do Fluxo de Múltiplas Quantidades
-
-### Status Atual: Funcionando ✅
-
-As Edge Functions já suportam:
-- Buscar N contas do estoque baseado em `purchase.quantity`
-- Enviar N mensagens no chat (uma por conta)
-- Prefixo visual: `📦 Conta 1/2`, `📦 Conta 2/2`
-- Deletar cada conta após entrega
-
-### Fluxo para Múltiplas Ofertas
-
-```
-Compra: 2x "Mensal - 30D"
-         │
-         ▼
-    Webhook busca 2 contas com offer_name = "Mensal - 30D"
-         │
-         ▼
-    Envia 2 mensagens no chat:
-    - 📦 Conta 1/2: [dados da conta 1]
-    - 📦 Conta 2/2: [dados da conta 2]
-         │
-         ▼
-    Remove 2 contas do estoque
-```
-
-### Fluxo para Oferta Única
-
-```
-Compra: 2x "Netflix Premium"
-         │
-         ▼
-    Webhook busca 2 contas com offer_name = NULL
-         │
-         ▼
-    Envia 2 mensagens no chat
-         │
-         ▼
-    Remove 2 contas do estoque
-```
-
----
-
-## Arquivos a Criar/Modificar
+## Arquivos a Modificar
 
 | Arquivo | Ação |
 |---------|------|
-| `src/components/EditAccountDialog.tsx` | **CRIAR** - Modal de edição |
-| `src/hooks/useProductAccounts.tsx` | **MODIFICAR** - Adicionar `useUpdateAccount` |
-| `src/components/admin/AccountsStockSection.tsx` | **MODIFICAR** - Adicionar botão de edição |
-| `src/components/PurchaseChat.tsx` | **MODIFICAR** - Remover envio duplicado |
-| SQL Migration | **EXECUTAR** - Limpar `auto_chat_message` |
+| SQL Migration | Adicionar `purchase_id`, remover índice antigo, criar novo |
+| `supabase/functions/mercadopago-webhook/index.ts` | Criar chat com `purchase_id` |
+| `supabase/functions/send-purchase-delivery/index.ts` | Buscar chat por `purchase_id` |
+| `src/components/PurchaseChat.tsx` | Buscar/criar chat por `purchaseId` |
+| `src/hooks/useChats.tsx` | Incluir `purchase_id` nas queries |
 
 ---
 
 ## Resultado Esperado
 
-| Funcionalidade | Status |
-|----------------|--------|
-| Botão ✏️ para editar cada conta | Novo |
-| Modal de edição com textarea | Novo |
-| Salvar alterações no banco | Novo |
-| Comprador recebe conteúdo atualizado | Garantido |
-| Sem mensagens duplicadas | Corrigido |
-| 2+ quantidades = 2+ entregas | Já funciona ✅ |
-| Múltiplas ofertas | Já funciona ✅ |
-| Oferta única | Já funciona ✅ |
-| Offline (admin não precisa estar online) | Já funciona ✅ |
+| Cenário | Antes | Depois |
+|---------|-------|--------|
+| 2 compras do mesmo produto | 1 chat compartilhado | 2 chats separados |
+| Mensagens de entrega | Misturadas | Cada uma no seu chat |
+| Histórico de compra | Confuso | Claro e organizado |
+| Admin vê chats | Por produto | Por compra individual |
