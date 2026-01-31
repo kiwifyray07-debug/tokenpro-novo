@@ -40,10 +40,13 @@ const ProductForm = () => {
     stock: 0,
     instant_delivery: false,
     is_active: true,
-    is_sold_out: true,
+    is_sold_out: false,
     has_multiple_offers: false,
     offers: [],
   });
+  
+  // Track if product data was loaded from DB (to prevent race conditions with stock callback)
+  const [isProductLoaded, setIsProductLoaded] = useState(false);
   
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string>('');
@@ -82,11 +85,14 @@ const ProductForm = () => {
         stock: existingProduct.stock,
         instant_delivery: existingProduct.instant_delivery || false,
         is_active: existingProduct.is_active ?? true,
-        is_sold_out: existingProduct.is_sold_out || false,
+        is_sold_out: existingProduct.is_sold_out ?? false,
         has_multiple_offers: existingProduct.has_multiple_offers || false,
         offers: existingProduct.offers || [],
         auto_chat_message: existingProduct.auto_chat_message || '',
       });
+      
+      // Mark product as loaded to enable stock change callbacks
+      setIsProductLoaded(true);
       
       // Format prices for display
       setPriceDisplay(formatPriceInput(existingProduct.price));
@@ -622,13 +628,17 @@ const ProductForm = () => {
             productId={id} 
             offerName={null} 
             onStockChange={(count) => {
+              // Only process stock changes after product data has been loaded from DB
+              // This prevents race conditions where initial state values are used
+              if (!isProductLoaded) return;
+              
               setFormData(prev => {
-                // Só auto-ativar se estoque CHEGAR a 0 (não se já estava zerado)
+                // Only auto-activate sold out if stock DROPS to 0 (not if it was already zero)
                 const shouldAutoActivate = count === 0 && prev.stock > 0;
                 return { 
                   ...prev, 
                   stock: count,
-                  // Só ativa automaticamente, nunca desativa
+                  // Only activate automatically, never deactivate
                   is_sold_out: shouldAutoActivate ? true : prev.is_sold_out
                 };
               });
@@ -701,12 +711,15 @@ const ProductForm = () => {
                       productId={id} 
                       offerName={offer.name}
                       onStockChange={(count) => {
+                        // Only process stock changes after product data has been loaded from DB
+                        if (!isProductLoaded) return;
+                        
                         setOffers((prev) => {
                           const wasAllZero = prev.every((o) => (o.stock ?? 0) === 0);
                           const next = prev.map((o, i) => (i === index ? { ...o, stock: count } : o));
                           const allZero = next.every((o) => (o.stock ?? 0) === 0);
 
-                          // Só auto-ativa quando TODOS esgotar, nunca desativa automaticamente
+                          // Only auto-activate when ALL become zero, never auto-deactivate
                           if (allZero && !wasAllZero) {
                             setFormData((p) => ({ ...p, is_sold_out: true }));
                           }
