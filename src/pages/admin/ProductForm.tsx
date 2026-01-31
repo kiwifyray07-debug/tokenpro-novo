@@ -8,9 +8,8 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useProduct, useCreateProduct, useUpdateProduct, uploadProductImage, ProductInput, ProductOffer } from '@/hooks/useProducts';
 import { useAuth } from '@/hooks/useAuth';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { toast } from 'sonner';
-import ChatConfigSection from '@/components/admin/ChatConfigSection';
 import CouponsSection from '@/components/admin/CouponsSection';
 import AccountsStockSection from '@/components/admin/AccountsStockSection';
 import { ImageCropModal } from '@/components/ImageCropModal';
@@ -34,13 +33,12 @@ const ProductForm = () => {
     image_url: '',
     video_url: '',
     category: 'Geral',
-    stock: 1,
+    stock: 0,
     instant_delivery: false,
     is_active: true,
-    is_sold_out: false,
+    is_sold_out: true,
     has_multiple_offers: false,
     offers: [],
-    auto_chat_message: '',
   });
   
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -56,6 +54,9 @@ const ProductForm = () => {
   // Offers state
   const [offers, setOffers] = useState<ProductOffer[]>([]);
   const [offerPriceDisplays, setOfferPriceDisplays] = useState<string[]>([]);
+  
+  // Track offer stock counts for multiple offers
+  const offerStockCounts = useRef<Record<string, number>>({});
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -143,7 +144,7 @@ const ProductForm = () => {
 
   // Add new offer
   const addOffer = () => {
-    setOffers([...offers, { name: '', price: 0, stock: 1, auto_chat_message: '' }]);
+    setOffers([...offers, { name: '', price: 0, stock: 0 }]);
     setOfferPriceDisplays([...offerPriceDisplays, '']);
   };
 
@@ -513,15 +514,18 @@ const ProductForm = () => {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <Label htmlFor="stock">Estoque</Label>
+                  <Label htmlFor="stock">Estoque (automático)</Label>
                   <Input
                     id="stock"
                     type="number"
                     min="0"
                     value={formData.stock}
-                    onChange={(e) => setFormData(prev => ({ ...prev, stock: parseInt(e.target.value) || 0 }))}
-                    className="bg-secondary mt-1"
+                    readOnly
+                    className="bg-secondary mt-1 opacity-60 cursor-not-allowed"
                   />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Sincronizado com o estoque de contas
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-3 pt-6">
@@ -539,7 +543,17 @@ const ProductForm = () => {
 
         {/* Accounts Stock Section - Single Offer */}
         {!formData.has_multiple_offers && isEditing && id && (
-          <AccountsStockSection productId={id} offerName={null} />
+          <AccountsStockSection 
+            productId={id} 
+            offerName={null} 
+            onStockChange={(count) => {
+              setFormData(prev => ({ 
+                ...prev, 
+                stock: count,
+                is_sold_out: count === 0
+              }));
+            }}
+          />
         )}
 
         {/* Multiple Offers */}
@@ -590,35 +604,35 @@ const ProductForm = () => {
                       />
                     </div>
                     <div>
-                      <Label>Estoque</Label>
+                      <Label>Estoque (automático)</Label>
                       <Input
                         type="number"
                         min="0"
                         value={offer.stock}
-                        onChange={(e) => updateOffer(index, 'stock', parseInt(e.target.value) || 0)}
-                        className="bg-background mt-1"
+                        readOnly
+                        className="bg-background mt-1 opacity-60 cursor-not-allowed"
                       />
                     </div>
-                  </div>
-                  
-                  {/* Auto chat message per offer */}
-                  <div>
-                    <Label>Mensagem do Chat Pós-Compra</Label>
-                    <Textarea
-                      value={offer.auto_chat_message || ''}
-                      onChange={(e) => updateOffer(index, 'auto_chat_message', e.target.value)}
-                      placeholder="Mensagem automática para esta oferta..."
-                      className="bg-background mt-1 min-h-[80px]"
-                      rows={3}
-                    />
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Mensagem de fallback se não houver contas no estoque
-                    </p>
                   </div>
 
                   {/* Accounts Stock for this offer */}
                   {isEditing && id && (
-                    <AccountsStockSection productId={id} offerName={offer.name} />
+                    <AccountsStockSection 
+                      productId={id} 
+                      offerName={offer.name}
+                      onStockChange={(count) => {
+                        updateOffer(index, 'stock', count);
+                        // Track stock for this offer
+                        offerStockCounts.current[offer.name || `offer_${index}`] = count;
+                        // Check if ALL offers have 0 stock
+                        const currentOfferStocks = offers.map((o, i) => {
+                          if (i === index) return count;
+                          return offerStockCounts.current[o.name || `offer_${i}`] ?? o.stock;
+                        });
+                        const allZero = currentOfferStocks.every(s => s === 0);
+                        setFormData(prev => ({ ...prev, is_sold_out: allZero }));
+                      }}
+                    />
                   )}
                 </div>
               ))}
@@ -643,15 +657,6 @@ const ProductForm = () => {
               </div>
             </CardContent>
           </Card>
-        )}
-
-        {/* Chat Configuration - Only show for single offer products */}
-        {!formData.has_multiple_offers && (
-          <ChatConfigSection
-            autoChatMessage={formData.auto_chat_message || ''}
-            onAutoChatMessageChange={(value) => setFormData(prev => ({ ...prev, auto_chat_message: value }))}
-            productName={formData.name}
-          />
         )}
 
         {/* Coupons Section - Only show when editing */}

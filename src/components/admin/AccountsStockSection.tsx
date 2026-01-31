@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Package, Plus, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -13,9 +13,10 @@ interface AccountsStockSectionProps {
   productId: string;
   offerName?: string | null;
   isNewProduct?: boolean;
+  onStockChange?: (count: number) => void;
 }
 
-export default function AccountsStockSection({ productId, offerName, isNewProduct = false }: AccountsStockSectionProps) {
+export default function AccountsStockSection({ productId, offerName, isNewProduct = false, onStockChange }: AccountsStockSectionProps) {
   const { user } = useAuth();
   const [newAccountContent, setNewAccountContent] = useState('');
   const [isOpen, setIsOpen] = useState(true);
@@ -23,6 +24,13 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
   const { data: accounts = [], isLoading } = useProductAccounts(productId, offerName);
   const createAccount = useCreateAccount();
   const deleteAccount = useDeleteAccount();
+
+  // Notify parent when accounts change
+  useEffect(() => {
+    if (onStockChange && !isNewProduct) {
+      onStockChange(accounts.length);
+    }
+  }, [accounts.length, onStockChange, isNewProduct]);
 
   const handleAddAccount = async () => {
     if (!newAccountContent.trim() || !user) return;
