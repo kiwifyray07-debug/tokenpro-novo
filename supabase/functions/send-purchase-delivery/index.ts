@@ -191,18 +191,17 @@ serve(async (req) => {
       }
     }
 
-    // Try to get an account from the stock first (NEW LOGIC)
-    let autoMessage: string | null = null;
-    let usedAccountId: string | null = null;
+    // Fetch accounts based on purchase quantity (NEW LOGIC)
+    const quantityNeeded = purchase.quantity || 1;
+    console.log('Fetching', quantityNeeded, 'account(s) from stock');
 
-    // Build query for product_accounts
     let accountQuery = supabase
       .from('product_accounts')
       .select('id, content')
       .eq('product_id', purchase.product_id)
       .eq('status', 'available')
       .order('position', { ascending: true })
-      .limit(1);
+      .limit(quantityNeeded);
 
     // Filter by offer_name
     if (product.has_multiple_offers && purchase.offer_name) {
@@ -211,15 +210,58 @@ serve(async (req) => {
       accountQuery = accountQuery.is('offer_name', null);
     }
 
-    const { data: accountData, error: accountError } = await accountQuery.single();
+    const { data: accountsData, error: accountError } = await accountQuery;
 
-    if (!accountError && accountData) {
-      const account = accountData as ProductAccount;
-      autoMessage = account.content;
-      usedAccountId = account.id;
-      console.log('Found account in stock:', account.id);
+    const accounts = (accountsData || []) as ProductAccount[];
+    console.log('Found', accounts.length, 'account(s) in stock for quantity', quantityNeeded);
+
+    let messagesSent = 0;
+    let usedStockAccount = false;
+
+    // Send messages for each account found
+    if (accounts.length > 0) {
+      usedStockAccount = true;
+      
+      for (let i = 0; i < accounts.length; i++) {
+        const account = accounts[i];
+        const messagePrefix = accounts.length > 1 
+          ? `📦 *Conta ${i + 1}/${accounts.length}*\n\n` 
+          : '';
+        
+        const { error: msgError } = await supabase
+          .from('chat_messages')
+          .insert({
+            conversation_id: conversationId,
+            sender_id: purchase.owner_id,
+            sender_type: 'admin',
+            content: messagePrefix + account.content,
+            is_auto_message: true,
+          });
+
+        if (msgError) {
+          console.error('Error sending auto message for account', i + 1, ':', msgError);
+        } else {
+          messagesSent++;
+          console.log('Sent account', i + 1, 'of', accounts.length, 'for purchase:', purchase.id);
+          
+          // Delete the account from stock (it's been delivered)
+          const { error: deleteError } = await supabase
+            .from('product_accounts')
+            .delete()
+            .eq('id', account.id);
+
+          if (deleteError) {
+            console.error('Error deleting account from stock:', deleteError);
+          } else {
+            console.log('Account removed from stock:', account.id);
+          }
+        }
+      }
     } else {
-      console.log('No account in stock, using fallback message');
+      // No accounts in stock, try fallback message
+      console.log('No accounts in stock, trying fallback message');
+      
+      let autoMessage: string | null = null;
       
       // Fallback to offer-specific or product default message
       if (product.has_multiple_offers && purchase.offer_name && Array.isArray(product.offers)) {
@@ -254,9 +296,28 @@ serve(async (req) => {
         autoMessage = product.auto_chat_message;
         console.log('Using product default fallback message');
       }
+
+      if (autoMessage) {
+        const { error: msgError } = await supabase
+          .from('chat_messages')
+          .insert({
+            conversation_id: conversationId,
+            sender_id: purchase.owner_id,
+            sender_type: 'admin',
+            content: autoMessage,
+            is_auto_message: true,
+          });
+
+        if (msgError) {
+          console.error('Error sending fallback message:', msgError);
+        } else {
+          messagesSent = 1;
+          console.log('Sent fallback message for purchase:', purchase.id);
+        }
+      }
     }
 
-    if (!autoMessage) {
+    if (messagesSent === 0) {
       return new Response(
         JSON.stringify({ 
           error: 'Nenhuma conta no estoque e nenhuma mensagem automática configurada para este produto',
@@ -266,55 +327,23 @@ serve(async (req) => {
       );
     }
 
-    // Send the message
-    const { error: msgError } = await supabase
-      .from('chat_messages')
-      .insert({
-        conversation_id: conversationId,
-        sender_id: purchase.owner_id,
-        sender_type: 'admin',
-        content: autoMessage,
-        is_auto_message: true,
-      });
-
-    if (msgError) {
-      console.error('Error sending message:', msgError);
-      return new Response(
-        JSON.stringify({ error: 'Erro ao enviar mensagem: ' + msgError.message }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
-      );
-    }
-
-    // If we used an account from stock, delete it
-    if (usedAccountId) {
-      const { error: deleteError } = await supabase
-        .from('product_accounts')
-        .delete()
-        .eq('id', usedAccountId);
-
-      if (deleteError) {
-        console.error('Error deleting account from stock:', deleteError);
-      } else {
-        console.log('Account removed from stock:', usedAccountId);
-      }
-    }
-
     // Update conversation's updated_at
     await supabase
       .from('chat_conversations')
       .update({ updated_at: new Date().toISOString() })
       .eq('id', conversationId);
 
-    console.log('Delivery message sent successfully for purchase:', purchaseId);
+    console.log('Delivery completed for purchase:', purchase.id, '- messages sent:', messagesSent);
 
     return new Response(
       JSON.stringify({ 
         success: true, 
-        message: usedAccountId 
-          ? 'Conta do estoque enviada com sucesso!' 
+        message: usedStockAccount 
+          ? `${messagesSent} conta(s) do estoque enviada(s) com sucesso!` 
           : 'Entrega enviada com sucesso!',
         conversationId: conversationId,
-        usedStockAccount: !!usedAccountId,
+        usedStockAccount: usedStockAccount,
+        messagesSent: messagesSent,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     );
