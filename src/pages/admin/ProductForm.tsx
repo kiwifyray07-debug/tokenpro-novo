@@ -571,11 +571,16 @@ const ProductForm = () => {
             productId={id} 
             offerName={null} 
             onStockChange={(count) => {
-              setFormData(prev => ({ 
-                ...prev, 
-                stock: count,
-                is_sold_out: count === 0
-              }));
+              setFormData(prev => {
+                // Só auto-ativar se estoque CHEGAR a 0 (não se já estava zerado)
+                const shouldAutoActivate = count === 0 && prev.stock > 0;
+                return { 
+                  ...prev, 
+                  stock: count,
+                  // Só ativa automaticamente, nunca desativa
+                  is_sold_out: shouldAutoActivate ? true : prev.is_sold_out
+                };
+              });
             }}
           />
         )}
@@ -645,16 +650,27 @@ const ProductForm = () => {
                       productId={id} 
                       offerName={offer.name}
                       onStockChange={(count) => {
+                        // Guardar estoque anterior antes de atualizar
+                        const previousStocks = offers.map((o, i) => 
+                          offerStockCounts.current[o.name || `offer_${i}`] ?? o.stock
+                        );
+                        const wasAllZero = previousStocks.every(s => s === 0);
+                        
                         updateOffer(index, 'stock', count);
                         // Track stock for this offer
                         offerStockCounts.current[offer.name || `offer_${index}`] = count;
-                        // Check if ALL offers have 0 stock
+                        
+                        // Check if ALL offers have 0 stock now
                         const currentOfferStocks = offers.map((o, i) => {
                           if (i === index) return count;
                           return offerStockCounts.current[o.name || `offer_${i}`] ?? o.stock;
                         });
                         const allZero = currentOfferStocks.every(s => s === 0);
-                        setFormData(prev => ({ ...prev, is_sold_out: allZero }));
+                        
+                        // Só auto-ativa quando TODOS esgotar, nunca desativa automaticamente
+                        if (allZero && !wasAllZero) {
+                          setFormData(prev => ({ ...prev, is_sold_out: true }));
+                        }
                       }}
                     />
                   )}
