@@ -368,75 +368,78 @@ serve(async (req) => {
                   .update({ updated_at: new Date().toISOString() })
                   .eq('id', conversationId);
 
+                // 5. Get buyer profile for notification
+                const { data: buyerProfile } = await supabase
+                  .from('profiles')
+                  .select('full_name, email')
+                  .eq('user_id', purchase.user_id)
+                  .single();
+
+                // 6. Get owner profile for email notification
+                const { data: ownerProfile } = await supabase
+                  .from('profiles')
+                  .select('email')
+                  .eq('user_id', purchase.owner_id)
+                  .single();
+
+                // Send push notification for purchase completed
+                try {
+                  await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'Authorization': `Bearer ${supabaseServiceKey}`,
+                    },
+                    body: JSON.stringify({
+                      type: 'purchase_completed',
+                      ownerId: purchase.owner_id,
+                      data: {
+                        productName: purchase.product_name,
+                        buyerName: buyerProfile?.full_name,
+                        buyerEmail: buyerProfile?.email,
+                        amount: purchase.total_price,
+                        purchaseId: purchase.id,
+                      },
+                    }),
+                  });
+                  console.log('Sent purchase_completed notification for purchase:', purchase.id);
+                } catch (pushError) {
+                  console.error('Error sending push notification:', pushError);
+                }
+
+                // 7. Send email notification for sale approved
+                if (ownerProfile?.email && conversationId) {
+                  try {
+                    const chatUrl = `https://tokenpro.site/admin/chats?conv=${conversationId}`;
+                    
+                    await fetch(`${supabaseUrl}/functions/v1/send-sale-email`, {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${supabaseServiceKey}`,
+                      },
+                      body: JSON.stringify({
+                        ownerEmail: ownerProfile.email,
+                        productName: purchase.product_name,
+                        amount: purchase.total_price,
+                        buyerName: buyerProfile?.full_name || buyerProfile?.email || 'Cliente',
+                        chatUrl: chatUrl,
+                        offerName: purchase.offer_name,
+                        quantity: purchase.quantity || 1,
+                      }),
+                    });
+                    console.log('Sent sale email notification for purchase:', purchase.id);
+                  } catch (emailError) {
+                    console.error('Error sending sale email:', emailError);
+                  }
+                } else {
+                  console.log('Skipping email: owner email:', ownerProfile?.email, 'conversationId:', conversationId);
+                }
+
               } catch (chatError) {
                 console.error('Error in chat creation flow:', chatError);
               }
             }
-          }
-
-          // 5. Get buyer profile for notification
-          const { data: buyerProfile } = await supabase
-            .from('profiles')
-            .select('full_name, email')
-            .eq('user_id', purchase.user_id)
-            .single();
-
-          // Send push notification for purchase completed
-          try {
-            await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${supabaseServiceKey}`,
-              },
-              body: JSON.stringify({
-                type: 'purchase_completed',
-                ownerId: purchase.owner_id,
-                data: {
-                  productName: purchase.product_name,
-                  buyerName: buyerProfile?.full_name,
-                  buyerEmail: buyerProfile?.email,
-                  amount: purchase.total_price,
-                  purchaseId: purchase.id,
-                },
-              }),
-            });
-            console.log('Sent purchase_completed notification for purchase:', purchase.id);
-          } catch (pushError) {
-            console.error('Error sending push notification:', pushError);
-          }
-        }
-      } else if (verifiedStatus === 'pending' && updatedPurchases) {
-        // Send pending notification
-        for (const purchase of updatedPurchases) {
-          const { data: buyerProfile } = await supabase
-            .from('profiles')
-            .select('full_name, email')
-            .eq('user_id', purchase.user_id)
-            .single();
-
-          try {
-            await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${supabaseServiceKey}`,
-              },
-              body: JSON.stringify({
-                type: 'pix_generated',
-                ownerId: purchase.owner_id,
-                data: {
-                  productName: purchase.product_name,
-                  buyerName: buyerProfile?.full_name,
-                  buyerEmail: buyerProfile?.email,
-                  amount: purchase.total_price,
-                  purchaseId: purchase.id,
-                },
-              }),
-            });
-            console.log('Sent pix_generated notification for purchase:', purchase.id);
-          } catch (pushError) {
-            console.error('Error sending push notification:', pushError);
           }
         }
       }
