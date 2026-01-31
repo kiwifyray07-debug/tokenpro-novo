@@ -1,6 +1,6 @@
 import { Flame, Search } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
-import { useProductsByOwner } from '@/hooks/useProducts';
+import { useProductsByStoreSlug } from '@/hooks/useProducts';
 import { useStoreBySlug } from '@/hooks/useStore';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSearchParams, useParams } from 'react-router-dom';
@@ -10,7 +10,7 @@ import CategoryFilter from '@/components/CategoryFilter';
 const StorePage = () => {
   const { slug } = useParams<{ slug: string }>();
   const { data: store, isLoading: storeLoading, error: storeError } = useStoreBySlug(slug || '');
-  const { data: products, isLoading: productsLoading } = useProductsByOwner(store?.owner_id);
+  const { data: products, isLoading: productsLoading } = useProductsByStoreSlug(slug || '');
   const [searchParams] = useSearchParams();
   const searchTerm = searchParams.get('q') || '';
   const [selectedCategory, setSelectedCategory] = useState('todos');

@@ -66,7 +66,7 @@ const transformProduct = (data: any): ProductDB => ({
   offers: Array.isArray(data.offers) ? data.offers : [],
 });
 
-// Hook para buscar produtos de uma loja específica (por owner_id)
+// Hook para buscar produtos de uma loja específica (por owner_id) - uso interno/admin
 export const useProductsByOwner = (ownerId: string | undefined) => {
   return useQuery({
     queryKey: ['products', 'owner', ownerId],
@@ -84,6 +84,24 @@ export const useProductsByOwner = (ownerId: string | undefined) => {
       return (data || []).map(transformProduct);
     },
     enabled: !!ownerId,
+  });
+};
+
+// Hook para buscar produtos por slug da loja (para uso público - não expõe owner_id)
+export const useProductsByStoreSlug = (slug: string | undefined) => {
+  return useQuery({
+    queryKey: ['products', 'store-slug', slug],
+    queryFn: async () => {
+      if (!slug) return [];
+      
+      // Usar função RPC que não expõe owner_id
+      const { data, error } = await supabase
+        .rpc('get_products_by_store_slug', { p_slug: slug });
+      
+      if (error) throw error;
+      return (data || []).map(transformProduct);
+    },
+    enabled: !!slug,
   });
 };
 
