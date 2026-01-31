@@ -8,7 +8,6 @@ import { AuthProvider } from "@/hooks/useAuth";
 import { useOneSignal } from "@/hooks/useOneSignal";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import RouterSyncGuard from "@/components/RouterSyncGuard";
 import Index from "./pages/Index";
 import StorePage from "./pages/StorePage";
 import ProductDetails from "./pages/ProductDetails";
@@ -26,7 +25,6 @@ import AdminChats from "./pages/admin/AdminChats";
 import AdminPurchases from "./pages/admin/AdminPurchases";
 import AdminReviews from "./pages/admin/AdminReviews";
 import NotFound from "./pages/NotFound";
-import { useCallback, useState } from "react";
 
 const queryClient = new QueryClient();
 
@@ -48,13 +46,6 @@ const MainLayout = () => (
 );
 
 const App = () => {
-  // Guard rail: if router ever desyncs from the URL (common after corrupted history.state),
-  // we can remount the router to re-initialize its internal state without requiring F5.
-  const [routerKey, setRouterKey] = useState(0);
-  const requestRouterResync = useCallback(() => {
-    setRouterKey((k) => k + 1);
-  }, []);
-
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
@@ -62,8 +53,7 @@ const App = () => {
           <CartProvider>
             <Toaster />
             <Sonner />
-            <BrowserRouter key={routerKey}>
-              <RouterSyncGuard onResync={requestRouterResync} />
+            <BrowserRouter>
               <OneSignalInitializer />
               <Routes>
                 {/* Admin Chats - Full screen layout without Header/Footer */}
