@@ -1,172 +1,113 @@
 
-# Plano: Sistema de Filtro por Categorias
+# Plano: Permitir Controle Manual do "Estoque Esgotado"
 
-## O Que Será Feito
+## Problema Identificado
 
-| Funcionalidade | Descrição |
-|----------------|-----------|
-| Seletor no Admin | Dropdown para escolher categoria ao criar/editar produto |
-| Filtro na Loja | Botões de categoria acima dos produtos para filtrar |
-| Categorias Predefinidas | Streamings, Jogos, Contas, Assinaturas, Softwares, Cursos, Métodos, Packs, Outros |
-| "Todos" como Padrão | Sempre mostrar todos os produtos inicialmente |
-
----
-
-## Categorias Disponíveis
-
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│ 📺 Streamings   - Netflix, Disney+, HBO, YouTube, Spotify      │
-│ 🎮 Jogos        - Contas de jogos, créditos de jogos           │
-│ 👤 Contas       - Contas digitais variadas                      │
-│ 📦 Assinaturas  - Assinaturas mensais/anuais                   │
-│ 💻 Softwares    - Licenças, chaves de ativação                 │
-│ 📚 Cursos       - Cursos online, mentorias                     │
-│ 📋 Métodos      - Métodos, tutoriais, guias                    │  ← NOVA
-│ 📦 Packs        - Pacotes, combos, bundles                     │  ← NOVA
-│ ⚙️ Outros       - Tudo que não se encaixa nas demais           │
-└─────────────────────────────────────────────────────────────────┘
-```
-
----
-
-## 1. Visual do Filtro na Loja
-
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│ 🔍 Pesquisar produto                                            │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                 │
-│ [Todos] [Streamings] [Jogos] [Contas] [Assinaturas] [Métodos]...│
-│                                                                 │
-│ 🔥 TOP MAIS PROCURADOS                                          │
-│                                                                 │
-│ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐            │
-│ │ Netflix  │ │ Spotify  │ │ CapCut   │ │ Crunch   │            │
-│ │ 30D      │ │ Premium  │ │ Pro      │ │ Roll     │            │
-│ └──────────┘ └──────────┘ └──────────┘ └──────────┘            │
-└─────────────────────────────────────────────────────────────────┘
-```
-
-- Botão "Todos" fica selecionado por padrão (fundo destacado)
-- Ao clicar em uma categoria, filtra apenas os produtos daquela categoria
-- Busca por texto + categoria funciona em conjunto
-- Lista horizontal com scroll em dispositivos móveis
-
----
-
-## 2. Visual no Formulário do Admin
-
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│ Informações do Produto                                          │
-├─────────────────────────────────────────────────────────────────┤
-│ Nome do Produto *                                               │
-│ [CONTAS NETFLIX PREMIUM - 30D                                 ] │
-│                                                                 │
-│ Categoria *                                                     │
-│ [ Streamings                                              ▾ ]   │
-│   ├── Streamings                                               │
-│   ├── Jogos                                                    │
-│   ├── Contas                                                   │
-│   ├── Assinaturas                                              │
-│   ├── Softwares                                                │
-│   ├── Cursos                                                   │
-│   ├── Métodos                                                  │
-│   ├── Packs                                                    │
-│   └── Outros                                                   │
-│                                                                 │
-│ Descrição                                                       │
-│ [                                                             ] │
-└─────────────────────────────────────────────────────────────────┘
-```
-
----
-
-## Arquivos a Criar/Modificar
-
-| Arquivo | Ação |
-|---------|------|
-| `src/constants/categories.ts` | CRIAR - Lista de categorias |
-| `src/components/CategoryFilter.tsx` | CRIAR - Componente de filtro |
-| `src/pages/Index.tsx` | MODIFICAR - Adicionar filtro por categoria |
-| `src/pages/StorePage.tsx` | MODIFICAR - Adicionar filtro por categoria |
-| `src/pages/admin/ProductForm.tsx` | MODIFICAR - Adicionar seletor de categoria |
-
----
-
-## Detalhes Técnicos
-
-### 1. Arquivo de Constantes (src/constants/categories.ts)
-
-```typescript
-export const PRODUCT_CATEGORIES = [
-  { id: 'streamings', name: 'Streamings', icon: '📺' },
-  { id: 'jogos', name: 'Jogos', icon: '🎮' },
-  { id: 'contas', name: 'Contas', icon: '👤' },
-  { id: 'assinaturas', name: 'Assinaturas', icon: '📦' },
-  { id: 'softwares', name: 'Softwares', icon: '💻' },
-  { id: 'cursos', name: 'Cursos', icon: '📚' },
-  { id: 'metodos', name: 'Métodos', icon: '📋' },
-  { id: 'packs', name: 'Packs', icon: '🎁' },
-  { id: 'outros', name: 'Outros', icon: '⚙️' },
-] as const;
-
-export type ProductCategoryId = typeof PRODUCT_CATEGORIES[number]['id'];
-```
-
-### 2. Componente CategoryFilter (src/components/CategoryFilter.tsx)
-
-- Renderiza botões horizontais com scroll em mobile
-- "Todos" sempre primeiro e selecionado por padrão
-- Estilo visual destacado no botão ativo
-
-### 3. Index.tsx e StorePage.tsx
+O código atual **sempre sobrescreve** o valor de `is_sold_out` baseado na contagem de contas:
 
 ```tsx
-// Estado para categoria selecionada
-const [selectedCategory, setSelectedCategory] = useState('todos');
+// Linha 577 (oferta única)
+is_sold_out: count === 0
 
-// Filtro combinado: busca + categoria
-const filteredProducts = useMemo(() => {
-  let result = products || [];
-  
-  // Filtrar por categoria
-  if (selectedCategory !== 'todos') {
-    result = result.filter(p => 
-      p.category.toLowerCase() === selectedCategory.toLowerCase()
-    );
-  }
-  
-  // Filtrar por busca
-  if (searchTerm.trim()) {
-    result = result.filter(p => 
-      p.name.toLowerCase().includes(searchTerm) ||
-      p.description?.toLowerCase().includes(searchTerm)
-    );
-  }
-  
-  return result;
-}, [products, selectedCategory, searchTerm]);
+// Linha 657 (múltiplas ofertas)
+setFormData(prev => ({ ...prev, is_sold_out: allZero }));
 ```
 
-### 4. ProductForm.tsx
-
-- Substituir campo `category` (texto livre) por um Select
-- Usar as categorias predefinidas
-- Padrão: "Outros" se nenhuma for selecionada
+Isso significa que toda vez que as contas são carregadas, o toggle é automaticamente alterado, impedindo o administrador de fazer alterações manuais.
 
 ---
 
-## Comportamento Final
+## O Que Você Quer
 
-1. **Página Inicial / Loja**
-   - Ao abrir, mostra "Todos" os produtos
-   - Clica em "Métodos" → mostra só métodos
-   - Clica em "Packs" → mostra só packs
-   - Digita "netflix" → mostra Netflix (combinando com categoria se tiver)
+| Comportamento Desejado | Situação |
+|------------------------|----------|
+| Auto-ativar "Esgotado" | Quando estoque chegar a 0 |
+| Permitir ativar manualmente | Mesmo com estoque > 0 (manutenção) |
+| Permitir desativar manualmente | A qualquer momento |
+| Salvar a escolha | Não sobrescrever após carregar |
 
-2. **Formulário Admin**
-   - Novo produto: categoria padrão "Outros"
-   - Editar produto: mostra categoria atual
-   - Obrigatório escolher uma categoria
+---
+
+## Solução
+
+Mudar a lógica para:
+
+1. **Só AUTO-ATIVAR** quando estoque mudar **DE > 0 PARA = 0**
+2. **NÃO AUTO-DESATIVAR** quando estoque subir (deixar o admin decidir)
+3. **Toggle manual sempre funciona** - o admin pode ligar/desligar quando quiser
+
+---
+
+## Mudanças no Código
+
+### ProductForm.tsx - Oferta Única (linha 573-579)
+
+**Antes:**
+```tsx
+onStockChange={(count) => {
+  setFormData(prev => ({ 
+    ...prev, 
+    stock: count,
+    is_sold_out: count === 0  // SEMPRE define
+  }));
+}}
+```
+
+**Depois:**
+```tsx
+onStockChange={(count) => {
+  setFormData(prev => {
+    // Só auto-ativar se estoque CHEGAR a 0 (não se já estava zerado)
+    const shouldAutoActivate = count === 0 && prev.stock > 0;
+    return { 
+      ...prev, 
+      stock: count,
+      // Só ativa automaticamente, nunca desativa
+      is_sold_out: shouldAutoActivate ? true : prev.is_sold_out
+    };
+  });
+}}
+```
+
+### ProductForm.tsx - Múltiplas Ofertas (linha 647-658)
+
+**Antes:**
+```tsx
+const allZero = currentOfferStocks.every(s => s === 0);
+setFormData(prev => ({ ...prev, is_sold_out: allZero }));  // SEMPRE define
+```
+
+**Depois:**
+```tsx
+const allZero = currentOfferStocks.every(s => s === 0);
+const wasAllZero = offers.every((o, i) => {
+  if (i === index) return offerStockCounts.current[o.name || `offer_${i}`] ?? o.stock;
+  return offerStockCounts.current[o.name || `offer_${i}`] ?? o.stock;
+}).every(s => s === 0);
+
+// Só auto-ativa quando TODOS esgotar, nunca desativa automaticamente
+if (allZero && !wasAllZero) {
+  setFormData(prev => ({ ...prev, is_sold_out: true }));
+}
+```
+
+---
+
+## Resultado Final
+
+| Ação | Resultado |
+|------|-----------|
+| Estoque de 5 vai para 0 | "Estoque Esgotado" ativa automaticamente |
+| Admin liga "Estoque Esgotado" manualmente | Funciona! Pode ligar a qualquer momento |
+| Admin desliga "Estoque Esgotado" manualmente | Funciona! Pode desligar a qualquer momento |
+| Adiciona contas ao estoque | NÃO desativa o toggle (admin decide) |
+| Carrega a página com estoque 0 | Mantém o valor salvo no banco |
+
+---
+
+## Arquivos a Modificar
+
+| Arquivo | Mudança |
+|---------|---------|
+| `src/pages/admin/ProductForm.tsx` | Ajustar lógica do `onStockChange` para oferta única (linhas 573-579) |
+| `src/pages/admin/ProductForm.tsx` | Ajustar lógica do `onStockChange` para múltiplas ofertas (linhas 647-658) |
