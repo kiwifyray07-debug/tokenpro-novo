@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Outlet } from "react-router-dom";
 import { CartProvider } from "@/contexts/CartContext";
 import { AuthProvider } from "@/hooks/useAuth";
 import { useOneSignal } from "@/hooks/useOneSignal";
@@ -30,11 +30,20 @@ const queryClient = new QueryClient();
 
 // Component to initialize OneSignal for admins - must be inside router context
 const OneSignalInitializer = () => {
-  // Only call the hook, don't render anything
-  // This needs to be a stable component that doesn't cause re-renders
   useOneSignal();
   return null;
 };
+
+// Layout component with Header and Footer
+const MainLayout = () => (
+  <div className="min-h-screen flex flex-col">
+    <Header />
+    <div className="flex-1">
+      <Outlet />
+    </div>
+    <Footer />
+  </div>
+);
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -54,32 +63,24 @@ const App = () => (
               <Route path="/register" element={<Register />} />
               <Route path="/reset-password" element={<ResetPassword />} />
               
-              {/* All other routes with Header/Footer */}
-              <Route path="*" element={
-                <div className="min-h-screen flex flex-col">
-                  <Header />
-                  <div className="flex-1">
-                    <Routes>
-                      <Route path="/" element={<Index />} />
-                      {/* Loja pública por slug */}
-                      <Route path="/loja/:slug" element={<StorePage />} />
-                      <Route path="/product/:id" element={<ProductDetails />} />
-                      <Route path="/cart" element={<Cart />} />
-                      <Route path="/my-purchases" element={<MyPurchases />} />
-                      <Route path="/purchase/:id" element={<PurchaseDetails />} />
-                      <Route path="/payment-success" element={<PaymentSuccess />} />
-                      <Route path="/admin" element={<AdminDashboard />} />
-                      <Route path="/admin/products" element={<AdminProducts />} />
-                      <Route path="/admin/products/new" element={<ProductForm />} />
-                      <Route path="/admin/products/:id" element={<ProductForm />} />
-                      <Route path="/admin/purchases" element={<AdminPurchases />} />
-                      <Route path="/admin/reviews" element={<AdminReviews />} />
-                      <Route path="*" element={<NotFound />} />
-                    </Routes>
-                  </div>
-                  <Footer />
-                </div>
-              } />
+              {/* All other routes with Header/Footer using layout */}
+              <Route element={<MainLayout />}>
+                <Route path="/" element={<Index />} />
+                {/* Loja pública por slug */}
+                <Route path="/loja/:slug" element={<StorePage />} />
+                <Route path="/product/:id" element={<ProductDetails />} />
+                <Route path="/cart" element={<Cart />} />
+                <Route path="/my-purchases" element={<MyPurchases />} />
+                <Route path="/purchase/:id" element={<PurchaseDetails />} />
+                <Route path="/payment-success" element={<PaymentSuccess />} />
+                <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="/admin/products" element={<AdminProducts />} />
+                <Route path="/admin/products/new" element={<ProductForm />} />
+                <Route path="/admin/products/:id" element={<ProductForm />} />
+                <Route path="/admin/purchases" element={<AdminPurchases />} />
+                <Route path="/admin/reviews" element={<AdminReviews />} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
             </Routes>
           </BrowserRouter>
         </CartProvider>
