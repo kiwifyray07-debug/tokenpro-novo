@@ -1,193 +1,172 @@
 
+# Plano: Sistema de Filtro por Categorias
 
-# Plano: Ajustes no Sistema de Estoque de Contas
+## O Que Será Feito
 
-## Resumo das Alterações
-
-| Solicitação | O Que Será Feito |
-|-------------|------------------|
-| Remover "Mensagem Chat Pós-Compra" | Deletar seção de ofertas únicas e múltiplas |
-| Estoque = Quantidade de Contas | Sincronizar automaticamente o número do estoque |
-| Estoque Esgotado automático | Ativar `is_sold_out` quando 0 contas |
-| Sem estoque = embaçado + sem botões | Já funciona! (ProductCard e ProductDetails) |
+| Funcionalidade | Descrição |
+|----------------|-----------|
+| Seletor no Admin | Dropdown para escolher categoria ao criar/editar produto |
+| Filtro na Loja | Botões de categoria acima dos produtos para filtrar |
+| Categorias Predefinidas | Streamings, Jogos, Contas, Assinaturas, Softwares, Cursos, Métodos, Packs, Outros |
+| "Todos" como Padrão | Sempre mostrar todos os produtos inicialmente |
 
 ---
 
-## 1. Remover "Mensagem do Chat Pós-Compra"
+## Categorias Disponíveis
 
-### ProductForm.tsx
-
-**Remover (linhas 648-655):**
-```tsx
-{/* Chat Configuration - Only show for single offer products */}
-{!formData.has_multiple_offers && (
-  <ChatConfigSection
-    autoChatMessage={formData.auto_chat_message || ''}
-    onAutoChatMessageChange={(value) => setFormData(prev => ({ ...prev, auto_chat_message: value }))}
-    productName={formData.name}
-  />
-)}
-```
-
-**Remover (linhas 604-617) - Dentro de cada oferta múltipla:**
-```tsx
-{/* Auto chat message per offer */}
-<div>
-  <Label>Mensagem do Chat Pós-Compra</Label>
-  <Textarea ... />
-</div>
-```
-
-**Remover import (linha 13):**
-```tsx
-import ChatConfigSection from '@/components/admin/ChatConfigSection';
-```
-
-**Remover do estado inicial (linha 43):**
-```tsx
-auto_chat_message: '',
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│ 📺 Streamings   - Netflix, Disney+, HBO, YouTube, Spotify      │
+│ 🎮 Jogos        - Contas de jogos, créditos de jogos           │
+│ 👤 Contas       - Contas digitais variadas                      │
+│ 📦 Assinaturas  - Assinaturas mensais/anuais                   │
+│ 💻 Softwares    - Licenças, chaves de ativação                 │
+│ 📚 Cursos       - Cursos online, mentorias                     │
+│ 📋 Métodos      - Métodos, tutoriais, guias                    │  ← NOVA
+│ 📦 Packs        - Pacotes, combos, bundles                     │  ← NOVA
+│ ⚙️ Outros       - Tudo que não se encaixa nas demais           │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 2. Sincronizar Estoque com Quantidade de Contas
+## 1. Visual do Filtro na Loja
 
-### AccountsStockSection.tsx
-
-Adicionar callback `onStockChange` para notificar o componente pai quando contas são adicionadas/removidas:
-
-```tsx
-interface AccountsStockSectionProps {
-  productId: string;
-  offerName?: string | null;
-  isNewProduct?: boolean;
-  onStockChange?: (count: number) => void; // NOVO
-}
-
-// Chamar quando accounts mudar
-useEffect(() => {
-  if (onStockChange) {
-    onStockChange(accounts.length);
-  }
-}, [accounts.length, onStockChange]);
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│ 🔍 Pesquisar produto                                            │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│ [Todos] [Streamings] [Jogos] [Contas] [Assinaturas] [Métodos]...│
+│                                                                 │
+│ 🔥 TOP MAIS PROCURADOS                                          │
+│                                                                 │
+│ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐            │
+│ │ Netflix  │ │ Spotify  │ │ CapCut   │ │ Crunch   │            │
+│ │ 30D      │ │ Premium  │ │ Pro      │ │ Roll     │            │
+│ └──────────┘ └──────────┘ └──────────┘ └──────────┘            │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-### ProductForm.tsx
+- Botão "Todos" fica selecionado por padrão (fundo destacado)
+- Ao clicar em uma categoria, filtra apenas os produtos daquela categoria
+- Busca por texto + categoria funciona em conjunto
+- Lista horizontal com scroll em dispositivos móveis
 
-Receber a contagem e atualizar automaticamente:
+---
 
-**Para oferta única:**
-```tsx
-<AccountsStockSection 
-  productId={id} 
-  offerName={null}
-  onStockChange={(count) => {
-    setFormData(prev => ({ 
-      ...prev, 
-      stock: count,
-      is_sold_out: count === 0 // Auto-ativar esgotado
-    }));
-  }}
-/>
-```
+## 2. Visual no Formulário do Admin
 
-**Para múltiplas ofertas:**
-```tsx
-<AccountsStockSection 
-  productId={id} 
-  offerName={offer.name}
-  onStockChange={(count) => {
-    updateOffer(index, 'stock', count);
-    // Verificar se TODAS as ofertas estão zeradas
-    const allZero = offers.every((o, i) => 
-      i === index ? count === 0 : o.stock === 0
-    );
-    if (allZero) {
-      setFormData(prev => ({ ...prev, is_sold_out: true }));
-    } else {
-      setFormData(prev => ({ ...prev, is_sold_out: false }));
-    }
-  }}
-/>
-```
-
-**Tornar campo Estoque somente leitura:**
-```tsx
-<Input
-  id="stock"
-  type="number"
-  min="0"
-  value={formData.stock}
-  readOnly // Campo desabilitado
-  className="bg-secondary mt-1 opacity-60 cursor-not-allowed"
-/>
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│ Informações do Produto                                          │
+├─────────────────────────────────────────────────────────────────┤
+│ Nome do Produto *                                               │
+│ [CONTAS NETFLIX PREMIUM - 30D                                 ] │
+│                                                                 │
+│ Categoria *                                                     │
+│ [ Streamings                                              ▾ ]   │
+│   ├── Streamings                                               │
+│   ├── Jogos                                                    │
+│   ├── Contas                                                   │
+│   ├── Assinaturas                                              │
+│   ├── Softwares                                                │
+│   ├── Cursos                                                   │
+│   ├── Métodos                                                  │
+│   ├── Packs                                                    │
+│   └── Outros                                                   │
+│                                                                 │
+│ Descrição                                                       │
+│ [                                                             ] │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 3. Estoque Esgotado Automático
-
-Quando a contagem de contas chegar a 0:
-- `is_sold_out = true` automaticamente
-- Na loja, produto aparece embaçado com badge "ESGOTADO"
-- Botões de compra e carrinho ficam ocultos
-
-Quando adicionar pelo menos 1 conta:
-- `is_sold_out = false` automaticamente
-- Produto volta ao normal
-
----
-
-## 4. O Que Já Funciona (Não Precisa Mudar)
-
-### ProductCard.tsx (linha 47-56, 93-110)
-Já implementado:
-- Imagem embaçada quando `isSoldOut`
-- Badge "ESGOTADO" visível
-- Botões de compra/carrinho ocultos
-
-### ProductDetails.tsx (linhas 136-149, 195-258, 320-405)
-Já implementado:
-- Badge "ESGOTADO" na imagem
-- Alerta "Produto Indisponível"
-- Seletor de ofertas e botões ocultos
-
----
-
-## Arquivos a Modificar
+## Arquivos a Criar/Modificar
 
 | Arquivo | Ação |
 |---------|------|
-| `src/pages/admin/ProductForm.tsx` | Remover ChatConfigSection, remover campo auto_chat_message das ofertas, sincronizar estoque |
-| `src/components/admin/AccountsStockSection.tsx` | Adicionar callback `onStockChange` |
-| `src/components/admin/ChatConfigSection.tsx` | DELETAR (não será mais usado) |
+| `src/constants/categories.ts` | CRIAR - Lista de categorias |
+| `src/components/CategoryFilter.tsx` | CRIAR - Componente de filtro |
+| `src/pages/Index.tsx` | MODIFICAR - Adicionar filtro por categoria |
+| `src/pages/StorePage.tsx` | MODIFICAR - Adicionar filtro por categoria |
+| `src/pages/admin/ProductForm.tsx` | MODIFICAR - Adicionar seletor de categoria |
 
 ---
 
-## Fluxo Final
+## Detalhes Técnicos
 
-```text
-Administrador edita produto
-         │
-         ▼
-Adiciona 5 contas ao estoque
-         │
-         ▼
-┌─────────────────────────────────────────┐
-│ - Campo "Estoque" mostra 5             │
-│ - "Estoque Esgotado" desativado        │
-│ - Produto aparece normal na loja       │
-└─────────────────────────────────────────┘
-         │
-         ▼
-Vende 5 produtos (backend deleta contas)
-         │
-         ▼
-┌─────────────────────────────────────────┐
-│ - Campo "Estoque" mostra 0             │
-│ - "Estoque Esgotado" ATIVADO auto      │
-│ - Produto aparece embaçado + ESGOTADO  │
-│ - Sem botões de compra/carrinho        │
-└─────────────────────────────────────────┘
+### 1. Arquivo de Constantes (src/constants/categories.ts)
+
+```typescript
+export const PRODUCT_CATEGORIES = [
+  { id: 'streamings', name: 'Streamings', icon: '📺' },
+  { id: 'jogos', name: 'Jogos', icon: '🎮' },
+  { id: 'contas', name: 'Contas', icon: '👤' },
+  { id: 'assinaturas', name: 'Assinaturas', icon: '📦' },
+  { id: 'softwares', name: 'Softwares', icon: '💻' },
+  { id: 'cursos', name: 'Cursos', icon: '📚' },
+  { id: 'metodos', name: 'Métodos', icon: '📋' },
+  { id: 'packs', name: 'Packs', icon: '🎁' },
+  { id: 'outros', name: 'Outros', icon: '⚙️' },
+] as const;
+
+export type ProductCategoryId = typeof PRODUCT_CATEGORIES[number]['id'];
 ```
 
+### 2. Componente CategoryFilter (src/components/CategoryFilter.tsx)
+
+- Renderiza botões horizontais com scroll em mobile
+- "Todos" sempre primeiro e selecionado por padrão
+- Estilo visual destacado no botão ativo
+
+### 3. Index.tsx e StorePage.tsx
+
+```tsx
+// Estado para categoria selecionada
+const [selectedCategory, setSelectedCategory] = useState('todos');
+
+// Filtro combinado: busca + categoria
+const filteredProducts = useMemo(() => {
+  let result = products || [];
+  
+  // Filtrar por categoria
+  if (selectedCategory !== 'todos') {
+    result = result.filter(p => 
+      p.category.toLowerCase() === selectedCategory.toLowerCase()
+    );
+  }
+  
+  // Filtrar por busca
+  if (searchTerm.trim()) {
+    result = result.filter(p => 
+      p.name.toLowerCase().includes(searchTerm) ||
+      p.description?.toLowerCase().includes(searchTerm)
+    );
+  }
+  
+  return result;
+}, [products, selectedCategory, searchTerm]);
+```
+
+### 4. ProductForm.tsx
+
+- Substituir campo `category` (texto livre) por um Select
+- Usar as categorias predefinidas
+- Padrão: "Outros" se nenhuma for selecionada
+
+---
+
+## Comportamento Final
+
+1. **Página Inicial / Loja**
+   - Ao abrir, mostra "Todos" os produtos
+   - Clica em "Métodos" → mostra só métodos
+   - Clica em "Packs" → mostra só packs
+   - Digita "netflix" → mostra Netflix (combinando com categoria se tiver)
+
+2. **Formulário Admin**
+   - Novo produto: categoria padrão "Outros"
+   - Editar produto: mostra categoria atual
+   - Obrigatório escolher uma categoria
