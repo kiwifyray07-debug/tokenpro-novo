@@ -146,88 +146,28 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
     fetchSellerProfile();
   }, [conversationId]);
 
-  // Fetch or create conversation
+  // Fetch conversation for this specific purchase
   useEffect(() => {
     const initConversation = async () => {
-      if (!user) return;
+      if (!user || !purchaseId) return;
 
       setLoading(true);
       try {
-        // Get an admin user ID for auto messages
-        const { data: adminRole } = await supabase
-          .from('user_roles')
-          .select('user_id')
-          .eq('role', 'admin')
-          .limit(1)
-          .maybeSingle();
-
-        const adminUserId = adminRole?.user_id || user.id;
-
-        // Check if conversation exists for this purchase
+        // Check if conversation exists for this specific purchase
         const { data: existingConv, error: fetchError } = await supabase
           .from('chat_conversations')
           .select('id')
-          .eq('buyer_user_id', user.id)
-          .eq('product_id', productId)
+          .eq('purchase_id', purchaseId)
           .maybeSingle();
 
         if (fetchError) throw fetchError;
 
-        let convId: string;
-
         if (existingConv) {
-          convId = existingConv.id;
-          setConversationId(convId);
-          // Messages are loaded from the database, no auto-sending from frontend
-          // The webhook handles all automated delivery messages
+          setConversationId(existingConv.id);
         } else {
-          // Buscar o owner_id do produto
-          let ownerId = adminUserId;
-          if (productId) {
-            const { data: product } = await supabase
-              .from('products')
-              .select('owner_id')
-              .eq('id', productId)
-              .single();
-            if (product?.owner_id) ownerId = product.owner_id;
-          }
-
-          // Create new conversation using upsert to avoid duplicates
-          const { data: newConv, error: createError } = await supabase
-            .from('chat_conversations')
-            .upsert({
-              buyer_user_id: user.id,
-              product_id: productId,
-              owner_id: ownerId,
-              status: 'active',
-            }, {
-              onConflict: 'buyer_user_id,product_id,owner_id',
-              ignoreDuplicates: false,
-            })
-            .select('id')
-            .single();
-
-          if (createError) {
-            // If upsert failed due to conflict, fetch the existing conversation
-            const { data: existingAfterConflict } = await supabase
-              .from('chat_conversations')
-              .select('id')
-              .eq('buyer_user_id', user.id)
-              .eq('product_id', productId)
-              .eq('owner_id', ownerId)
-              .maybeSingle();
-            
-            if (existingAfterConflict) {
-              convId = existingAfterConflict.id;
-              setConversationId(convId);
-            } else {
-              throw createError;
-            }
-          } else {
-            convId = newConv.id;
-            setConversationId(convId);
-          }
-          // No auto-message sending here - webhook handles all automated delivery
+          // Conversation doesn't exist yet - webhook will create it when payment is approved
+          // For now, just set loading to false and show empty state
+          console.log('No conversation found for purchase:', purchaseId);
         }
       } catch (error) {
         console.error('Error initializing conversation:', error);
@@ -238,7 +178,7 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
     };
 
     initConversation();
-  }, [user, productId, purchaseId, offerName]);
+  }, [user, purchaseId]);
 
   // Fetch messages
   useEffect(() => {

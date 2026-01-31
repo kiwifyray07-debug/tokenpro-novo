@@ -7,6 +7,7 @@ export interface ChatConversation {
   buyer_user_id: string;
   admin_user_id: string | null;
   product_id: string | null;
+  purchase_id: string | null;
   status: string;
   created_at: string;
   updated_at: string;
@@ -14,6 +15,12 @@ export interface ChatConversation {
   product?: {
     name: string;
     image_url: string | null;
+  } | null;
+  purchase?: {
+    id: string;
+    product_name: string;
+    offer_name: string | null;
+    created_at: string;
   } | null;
   buyer_profile?: {
     full_name: string | null;
@@ -111,6 +118,17 @@ export const useConversations = () => {
             product = productData;
           }
 
+          // Get purchase info (for chat separation by purchase)
+          let purchase = null;
+          if (conv.purchase_id) {
+            const { data: purchaseData } = await supabase
+              .from('purchases')
+              .select('id, product_name, offer_name, created_at')
+              .eq('id', conv.purchase_id)
+              .maybeSingle();
+            purchase = purchaseData;
+          }
+
           // Get buyer profile
           const { data: buyerProfile } = await supabase
             .from('profiles')
@@ -149,6 +167,7 @@ export const useConversations = () => {
           return {
             ...conv,
             product,
+            purchase,
             buyer_profile: buyerProfile,
             last_message: lastMessages?.[0] || null,
             unread_count: unreadCount,

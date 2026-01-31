@@ -23,6 +23,7 @@ export type Database = {
           last_read_by_admin_at: string | null
           owner_id: string
           product_id: string | null
+          purchase_id: string | null
           status: string
           updated_at: string
         }
@@ -34,6 +35,7 @@ export type Database = {
           last_read_by_admin_at?: string | null
           owner_id: string
           product_id?: string | null
+          purchase_id?: string | null
           status?: string
           updated_at?: string
         }
@@ -45,6 +47,7 @@ export type Database = {
           last_read_by_admin_at?: string | null
           owner_id?: string
           product_id?: string | null
+          purchase_id?: string | null
           status?: string
           updated_at?: string
         }
@@ -54,6 +57,13 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_conversations_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
             referencedColumns: ["id"]
           },
         ]
