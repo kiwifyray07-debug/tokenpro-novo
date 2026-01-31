@@ -27,6 +27,12 @@ interface UserProfile {
   email: string | null;
 }
 
+interface SellerDisplay {
+  owner_id: string;
+  name: string | null;
+  avatar_url: string | null;
+}
+
 // Function to render text with clickable links
 const renderMessageWithLinks = (text: string, isOwn: boolean) => {
   const urlRegex = /(https?:\/\/[^\s]+)/g;
@@ -72,7 +78,8 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
   const [loading, setLoading] = useState(true);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [adminProfile, setAdminProfile] = useState<UserProfile | null>(null);
+  const [seller, setSeller] = useState<SellerDisplay | null>(null);
+  const [ownerId, setOwnerId] = useState<string | null>(null);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { data: canReviewData } = useCanReview(productId || undefined);
@@ -118,59 +125,34 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
     };
   }, [user]);
 
-  // Fetch seller (owner) profile based on conversation owner_id
+  // Fetch seller display info for buyer view.
+  // NOTE: buyers cannot read other users' profiles directly due to access rules, so we fetch it via a protected backend function.
   useEffect(() => {
-    const fetchSellerProfile = async () => {
+    const fetchSellerDisplay = async () => {
       if (!conversationId) return;
 
-      // Get the owner_id from the conversation
-      const { data: conversation } = await supabase
-        .from('chat_conversations')
-        .select('owner_id')
-        .eq('id', conversationId)
-        .single();
+      const { data, error } = await supabase.functions.invoke('get-chat-participants', {
+        body: { conversation_id: conversationId },
+      });
 
-      if (!conversation?.owner_id) return;
-
-      const { data: ownerProfile } = await supabase
-        .from('profiles')
-        .select('user_id, full_name, avatar_url, email')
-        .eq('user_id', conversation.owner_id)
-        .single();
-
-      if (ownerProfile) {
-        setAdminProfile(ownerProfile);
+      if (error) {
+        console.error('Error fetching chat participants:', error);
+        return;
       }
+
+      const owner = data?.owner as { user_id: string; full_name: string | null; avatar_url: string | null } | undefined;
+      if (!owner?.user_id) return;
+
+      setOwnerId(owner.user_id);
+      setSeller({
+        owner_id: owner.user_id,
+        name: owner.full_name,
+        avatar_url: owner.avatar_url,
+      });
     };
 
-    fetchSellerProfile();
-
-    // Subscribe to realtime profile updates for admin
-    if (conversationId) {
-      const adminChannel = supabase
-        .channel(`admin-profile-updates-${conversationId}`)
-        .on(
-          'postgres_changes',
-          {
-            event: 'UPDATE',
-            schema: 'public',
-            table: 'profiles',
-          },
-          async (payload) => {
-            const updated = payload.new as UserProfile;
-            // Verificar se é o perfil do admin
-            if (adminProfile?.user_id === updated.user_id) {
-              setAdminProfile(updated);
-            }
-          }
-        )
-        .subscribe();
-
-      return () => {
-        supabase.removeChannel(adminChannel);
-      };
-    }
-  }, [conversationId, adminProfile?.user_id]);
+    fetchSellerDisplay();
+  }, [conversationId]);
 
   // Fetch conversation for this specific purchase
   useEffect(() => {
@@ -295,13 +277,13 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
       setNewMessage('');
 
       // Send push notification to owner
-      if (adminProfile?.user_id && conversationId) {
+      if (ownerId && conversationId) {
         try {
           const senderName = userProfile?.full_name || user.email?.split('@')[0] || 'Cliente';
           const response = await supabase.functions.invoke('send-push-notification', {
             body: {
               type: 'new_message',
-              ownerId: adminProfile.user_id,
+              ownerId: ownerId,
               data: {
                 buyerName: senderName,
                 buyerEmail: user.email,
@@ -372,12 +354,12 @@ const PurchaseChat = ({ purchaseId, productId, productName, offerName }: Purchas
                   {!isOwn && (
                     <Avatar className="h-8 w-8 flex-shrink-0">
                       <AvatarImage 
-                        src={adminProfile?.avatar_url || undefined} 
-                        alt="Admin" 
+                        src={seller?.avatar_url || undefined} 
+                        alt={seller?.name || 'Vendedor'} 
                         className="object-cover"
                       />
                       <AvatarFallback className="bg-secondary text-secondary-foreground text-xs">
-                        {getInitials(adminProfile?.full_name || null, adminProfile?.email || null) || 'A'}
+                        {getInitials(seller?.name || null, null) || 'V'}
                       </AvatarFallback>
                     </Avatar>
                   )}
