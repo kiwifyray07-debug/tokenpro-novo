@@ -1,4 +1,5 @@
-import { Search, ShoppingCart, User, Settings, LogOut, Package, X } from 'lucide-react';
+import { Search, ShoppingCart, User, Settings, LogOut, Package, X, Headphones, ExternalLink } from 'lucide-react';
+import { SiDiscord } from 'react-icons/si';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -84,6 +85,29 @@ const Header = () => {
           >
             <Search className="h-5 w-5" />
           </Button>
+
+          {/* Support/Discord Dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-9 w-9">
+                <Headphones className="h-5 w-5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem asChild>
+                <a 
+                  href="https://discord.gg/dcfdfnsD" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="flex items-center cursor-pointer"
+                >
+                  <SiDiscord className="h-4 w-4 mr-2" />
+                  Discord
+                  <ExternalLink className="h-3 w-3 ml-auto opacity-50" />
+                </a>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           {/* Cart */}
           <Button
