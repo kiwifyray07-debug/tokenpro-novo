@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ArrowLeft, Search, User, Mail, Calendar, Package, CreditCard, RefreshCw, Trash2, Users, Shield, ShieldOff, Send } from 'lucide-react';
+import { ArrowLeft, Search, User, Mail, Calendar, Package, CreditCard, RefreshCw, Trash2, Users, Shield, ShieldOff, Send, RotateCcw } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
@@ -62,6 +62,7 @@ const AdminPurchases = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const [purchaseToDelete, setPurchaseToDelete] = useState<PurchaseWithProfile | null>(null);
+  const [purchaseToRefund, setPurchaseToRefund] = useState<PurchaseWithProfile | null>(null);
   const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
   const [userToToggleAdmin, setUserToToggleAdmin] = useState<{ user: UserProfile; makeAdmin: boolean } | null>(null);
   const [activeTab, setActiveTab] = useState('payments');
@@ -245,6 +246,28 @@ const AdminPurchases = () => {
     },
   });
 
+  // Refund purchase mutation
+  const refundPurchaseMutation = useMutation({
+    mutationFn: async (purchaseId: string) => {
+      const { data, error } = await supabase.functions.invoke('refund-payment', {
+        body: { purchaseId },
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-purchases'] });
+      toast.success(`Reembolso de ${data.refund_amount ? `R$ ${data.refund_amount.toFixed(2)}` : ''} processado com sucesso!`);
+      setPurchaseToRefund(null);
+    },
+    onError: (error: any) => {
+      console.error('Error processing refund:', error);
+      toast.error(error.message || 'Erro ao processar reembolso');
+    },
+  });
+
   // Delete user mutation
   const deleteUserMutation = useMutation({
     mutationFn: async (userId: string) => {
@@ -303,6 +326,16 @@ const AdminPurchases = () => {
     }
   };
 
+  const handleRefundClick = (purchase: PurchaseWithProfile) => {
+    setPurchaseToRefund(purchase);
+  };
+
+  const confirmRefund = () => {
+    if (purchaseToRefund) {
+      refundPurchaseMutation.mutate(purchaseToRefund.id);
+    }
+  };
+
   const handleDeleteUserClick = (userProfile: UserProfile) => {
     setUserToDelete(userProfile);
   };
@@ -352,6 +385,8 @@ const AdminPurchases = () => {
         return <Badge className="bg-green-500/20 text-green-500 border-green-500/30">Aprovado</Badge>;
       case 'pending':
         return <Badge className="bg-yellow-500/20 text-yellow-500 border-yellow-500/30">Pendente</Badge>;
+      case 'refunded':
+        return <Badge className="bg-orange-500/20 text-orange-500 border-orange-500/30">Reembolsado</Badge>;
       case 'rejected':
       case 'cancelled':
         return <Badge className="bg-red-500/20 text-red-500 border-red-500/30">Cancelado</Badge>;
@@ -388,6 +423,45 @@ const AdminPurchases = () => {
 
   return (
     <>
+      {/* Refund Confirmation Dialog */}
+      <AlertDialog open={!!purchaseToRefund} onOpenChange={(open) => !open && setPurchaseToRefund(null)}>
+        <AlertDialogContent className="bg-card border-border">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <RotateCcw className="h-5 w-5 text-orange-500" />
+              Confirmar Reembolso?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="space-y-2">
+              <span className="block">
+                Tem certeza que deseja reembolsar esta compra? O valor será devolvido ao cliente via Mercado Pago.
+              </span>
+              <span className="block font-medium text-foreground">
+                {purchaseToRefund?.product_name}
+              </span>
+              <span className="block text-sm">
+                Cliente: {purchaseToRefund?.profile?.full_name || 'Sem nome'} ({purchaseToRefund?.profile?.email || 'Sem email'})
+              </span>
+              <span className="block font-bold text-primary text-lg">
+                Valor: {purchaseToRefund?.total_price ? formatPrice(Number(purchaseToRefund.total_price)) : ''}
+              </span>
+              <span className="block text-orange-500 font-medium">
+                As contas entregues serão devolvidas ao estoque automaticamente.
+              </span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={confirmRefund}
+              className="bg-orange-500 text-white hover:bg-orange-600"
+              disabled={refundPurchaseMutation.isPending}
+            >
+              {refundPurchaseMutation.isPending ? 'Processando...' : 'Confirmar Reembolso'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Delete Purchase Confirmation Dialog */}
       <AlertDialog open={!!purchaseToDelete} onOpenChange={(open) => !open && setPurchaseToDelete(null)}>
         <AlertDialogContent className="bg-card border-border">
@@ -826,6 +900,18 @@ const AdminPurchases = () => {
                                 ) : (
                                   <Send className="h-4 w-4" />
                                 )}
+                              </Button>
+                            )}
+                            {/* Refund Button - Only for approved payments with payment_id */}
+                            {purchase.payment_status === 'approved' && purchase.payment_id && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-orange-500 hover:text-orange-600 hover:bg-orange-500/10"
+                                onClick={() => handleRefundClick(purchase)}
+                                title="Reembolsar"
+                              >
+                                <RotateCcw className="h-4 w-4" />
                               </Button>
                             )}
                             <Button
