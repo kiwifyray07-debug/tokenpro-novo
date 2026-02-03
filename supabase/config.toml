@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.send-sale-email]
 verify_jwt = false
+
+[functions.refund-payment]
+verify_jwt = false
