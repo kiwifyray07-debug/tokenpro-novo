@@ -1,9 +1,12 @@
-project_id = "pdvkxnkzxgdnmnplmrkz"
+project_id = "sjhgxtwjmcjdwivyoawc"
 
 [functions.send-push-notification]
 verify_jwt = false
 
 [functions.get-onesignal-config]
+verify_jwt = false
+
+[functions.get-reviews]
 verify_jwt = false
 
 [functions.mercadopago-webhook]
