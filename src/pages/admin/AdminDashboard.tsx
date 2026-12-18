@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User, Link, Store, Copy, ExternalLink, Bell, BellOff, FolderKanban } from 'lucide-react';
+import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User, Link, Store, Copy, ExternalLink, Bell, BellOff, FolderKanban, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAdminProducts } from '@/hooks/useProducts';
@@ -325,6 +325,23 @@ const AdminDashboard = () => {
               </h3>
               <p className="text-sm text-muted-foreground">
                 Crie categorias e adicione produtos nelas
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card 
+          className="vault-card cursor-pointer card-hover"
+          onClick={() => navigate('/admin/gateways')}
+        >
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-xl bg-teal-500/15 border border-teal-500/25 flex items-center justify-center shrink-0">
+              <Wallet className="h-6 w-6 text-teal-400" />
+            </div>
+            <div>
+              <h3 className="font-display font-semibold">Gateways & Pagamento</h3>
+              <p className="text-sm text-muted-foreground">
+                Configure Mercado Pago, Efí Bank, PIX e Cartão
               </p>
             </div>
           </CardContent>

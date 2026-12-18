@@ -1,5 +1,5 @@
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Trash2, Zap, Minus, Plus, Tag, X, Check } from 'lucide-react';
+import { Trash2, Zap, Minus, Plus, Tag, X, Check, CreditCard, Loader2, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,7 @@ import PixLogo from '@/components/PixLogo';
 import PixPaymentModal from '@/components/PixPaymentModal';
 import CheckoutRegisterDialog from '@/components/CheckoutRegisterDialog';
 import { useValidateCoupon, Coupon } from '@/hooks/useCoupons';
+import { useStorePaymentMethods } from '@/hooks/usePaymentGateways';
 import { supabase } from '@/integrations/supabase/client';
 import {
   AlertDialog,
@@ -55,6 +56,20 @@ const Cart = () => {
   const [pendingCheckoutAfterRegister, setPendingCheckoutAfterRegister] = useState(false);
 
   // Payment states
+  const { data: paymentMethods } = useStorePaymentMethods(items[0]?.product.id);
+  const pixEnabled = paymentMethods?.pix_enabled ?? true;
+  const cardEnabled = paymentMethods?.card_enabled ?? false;
+  const [selectedMethod, setSelectedMethod] = useState<'pix' | 'card'>('pix');
+  const [cardRedirectLoading, setCardRedirectLoading] = useState(false);
+
+  useEffect(() => {
+    if (selectedMethod === 'pix' && !pixEnabled && cardEnabled) {
+      setSelectedMethod('card');
+    } else if (selectedMethod === 'card' && !cardEnabled && pixEnabled) {
+      setSelectedMethod('pix');
+    }
+  }, [pixEnabled, cardEnabled, selectedMethod]);
+
   const [showPixModal, setShowPixModal] = useState(false);
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
@@ -220,7 +235,59 @@ const Cart = () => {
     }
   }, [user, finalPrice, items, customerEmail, customerName]);
 
+  const startCardPayment = useCallback(async () => {
+    if (!user) return;
+    setCardRedirectLoading(true);
+    try {
+      const itemsWithOffer = items.map(({ product, quantity }) => ({
+        id: product.id,
+        name: product.name,
+        quantity,
+        price: product.price,
+        image: product.image,
+        offer_name: product.offerName || null,
+      }));
+
+      const { data, error } = await supabase.functions.invoke('create-card-payment', {
+        body: {
+          amount: finalPrice,
+          description: `Compra na Token Pro - ${items.length} item(s)`,
+          email: customerEmail.trim(),
+          name: customerName.trim(),
+          userId: user.id,
+          items: itemsWithOffer,
+        },
+      });
+
+      if (error) throw new Error(error.message || 'Erro ao iniciar pagamento com cartão');
+      if (!data?.success || !data?.checkout_url) {
+        throw new Error(data?.error || 'Não foi possível gerar o checkout do cartão');
+      }
+
+      toast.success('Redirecionando para o pagamento seguro...');
+      window.location.href = data.checkout_url;
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Erro ao criar pagamento com cartão';
+      toast.error(msg);
+      console.error('Card payment error:', error);
+    } finally {
+      setCardRedirectLoading(false);
+    }
+  }, [user, finalPrice, items, customerEmail, customerName]);
+
+  const startSelectedPayment = useCallback(async () => {
+    if (selectedMethod === 'card') {
+      await startCardPayment();
+    } else {
+      await startPixPayment();
+    }
+  }, [selectedMethod, startCardPayment, startPixPayment]);
+
   const handleCheckout = async () => {
+    if (!pixEnabled && !cardEnabled) {
+      toast.error('Nenhuma forma de pagamento está disponível no momento');
+      return;
+    }
     if (!acceptTerms) {
       toast.error('Você precisa aceitar os termos de serviço');
       return;
@@ -246,7 +313,7 @@ const Cart = () => {
       return;
     }
 
-    await startPixPayment();
+    await startSelectedPayment();
   };
 
   const handleClosePixModal = () => {
@@ -265,11 +332,11 @@ const Cart = () => {
     setShowRegisterDialog(false);
 
     const t = window.setTimeout(() => {
-      startPixPayment();
+      startSelectedPayment();
     }, 0);
 
     return () => window.clearTimeout(t);
-  }, [user, pendingCheckoutAfterRegister, startPixPayment]);
+  }, [user, pendingCheckoutAfterRegister, startSelectedPayment]);
 
   if (items.length === 0) {
     return (
@@ -315,13 +382,80 @@ const Cart = () => {
           <CardContent className="p-6 space-y-6">
             <h2 className="font-semibold">Informações de pagamento</h2>
             
-            {/* Payment Method */}
-            <div className="flex items-center gap-3 p-3 rounded-lg bg-secondary border border-primary/30">
-              <div className="h-5 w-5 rounded-full border-2 border-primary flex items-center justify-center">
-                <div className="h-2.5 w-2.5 rounded-full bg-primary" />
-              </div>
-              <PixLogo size={28} />
-              <span className="font-medium">Pix</span>
+            {/* Payment Method Selector */}
+            <div className="space-y-2.5">
+              <label className="text-xs font-display font-semibold uppercase tracking-wider text-muted-foreground block">
+                Forma de pagamento
+              </label>
+
+              {!pixEnabled && !cardEnabled ? (
+                <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-destructive/10 border border-destructive/30 text-xs text-destructive">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>Nenhuma forma de pagamento ativa no momento.</span>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {pixEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMethod('pix')}
+                      className={`w-full flex items-center gap-3 p-3.5 rounded-xl border text-left transition-all ${
+                        selectedMethod === 'pix'
+                          ? 'bg-primary/12 border-primary shadow-[0_0_18px_-6px_rgba(34,197,94,0.5)]'
+                          : 'bg-white/[0.02] border-white/[0.08] hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      <div
+                        className={`h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                          selectedMethod === 'pix' ? 'border-primary' : 'border-white/25'
+                        }`}
+                      >
+                        {selectedMethod === 'pix' && (
+                          <div className="h-2.5 w-2.5 rounded-full bg-primary" />
+                        )}
+                      </div>
+                      <PixLogo size={26} />
+                      <div className="min-w-0 flex-1">
+                        <span className="font-semibold text-sm block">PIX</span>
+                        <span className="text-[11px] text-emerald-400">
+                          Aprovação imediata • Entrega na hora
+                        </span>
+                      </div>
+                    </button>
+                  )}
+
+                  {cardEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMethod('card')}
+                      className={`w-full flex items-center gap-3 p-3.5 rounded-xl border text-left transition-all ${
+                        selectedMethod === 'card'
+                          ? 'bg-primary/12 border-primary shadow-[0_0_18px_-6px_rgba(34,197,94,0.5)]'
+                          : 'bg-white/[0.02] border-white/[0.08] hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      <div
+                        className={`h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                          selectedMethod === 'card' ? 'border-primary' : 'border-white/25'
+                        }`}
+                      >
+                        {selectedMethod === 'card' && (
+                          <div className="h-2.5 w-2.5 rounded-full bg-primary" />
+                        )}
+                      </div>
+                      <div className="h-7 w-7 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center shrink-0">
+                        <CreditCard className="h-4 w-4 text-blue-400" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <span className="font-semibold text-sm block">Cartão de Crédito</span>
+                        <span className="text-[11px] text-muted-foreground">
+                          Pagamento seguro em ambiente criptografado
+                        </span>
+                      </div>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Customer Info */}
@@ -508,8 +642,17 @@ const Cart = () => {
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Método</span>
                 <div className="flex items-center gap-2">
-                  <PixLogo size={20} />
-                  <span>Pix</span>
+                  {selectedMethod === 'card' ? (
+                    <>
+                      <CreditCard className="h-4 w-4 text-blue-400" />
+                      <span>Cartão de Crédito</span>
+                    </>
+                  ) : (
+                    <>
+                      <PixLogo size={20} />
+                      <span>Pix</span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -536,8 +679,22 @@ const Cart = () => {
               </label>
             </div>
 
-            <Button className="w-full btn-glow" size="lg" onClick={handleCheckout}>
-              Gerar pagamento
+            <Button
+              className="w-full btn-glow rounded-xl font-semibold"
+              size="lg"
+              onClick={handleCheckout}
+              disabled={cardRedirectLoading || (!pixEnabled && !cardEnabled)}
+            >
+              {cardRedirectLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Abrindo checkout...
+                </>
+              ) : selectedMethod === 'card' ? (
+                'Pagar com Cartão'
+              ) : (
+                'Gerar pagamento PIX'
+              )}
             </Button>
           </CardContent>
         </Card>
