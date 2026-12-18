@@ -209,11 +209,10 @@ const Cart = () => {
 
       const { data, error } = await supabase.functions.invoke('create-pix-payment', {
         body: {
-          amount: finalPrice,
           description: `Compra na Token Pro - ${items.length} item(s)`,
           email: customerEmail.trim(),
           name: customerName.trim(),
-          userId: activeUserId,
+          couponCode: appliedCoupon?.code || null,
           items: itemsWithOffer,
         },
       });
@@ -234,7 +233,7 @@ const Cart = () => {
     } finally {
       setPaymentLoading(false);
     }
-  }, [user, finalPrice, items, customerEmail, customerName]);
+  }, [user, items, customerEmail, customerName, appliedCoupon]);
 
   const startCardPayment = useCallback(async (overrideUserId?: string) => {
     const activeUserId = overrideUserId || user?.id;
@@ -252,11 +251,10 @@ const Cart = () => {
 
       const { data, error } = await supabase.functions.invoke('create-card-payment', {
         body: {
-          amount: finalPrice,
           description: `Compra na Token Pro - ${items.length} item(s)`,
           email: customerEmail.trim(),
           name: customerName.trim(),
-          userId: activeUserId,
+          couponCode: appliedCoupon?.code || null,
           items: itemsWithOffer,
         },
       });
@@ -275,7 +273,7 @@ const Cart = () => {
     } finally {
       setCardRedirectLoading(false);
     }
-  }, [user, finalPrice, items, customerEmail, customerName]);
+  }, [user, items, customerEmail, customerName, appliedCoupon]);
 
   const startSelectedPayment = useCallback(async (overrideUserId?: string) => {
     if (selectedMethod === 'card') {
