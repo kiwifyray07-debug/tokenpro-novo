@@ -42,11 +42,13 @@ const ProductDetails = () => {
   );
   const offers = product?.offers || [];
 
-  // Auto-select first available offer so the user sees the active plan immediately
+  // Auto-select first available offer (only if it has stock > 0)
   useEffect(() => {
     if (hasMultipleOffers && offers.length > 0 && selectedOfferIndex === null) {
       const firstAvailable = offers.findIndex((o) => Number(o.stock ?? 0) > 0);
-      setSelectedOfferIndex(firstAvailable >= 0 ? firstAvailable : 0);
+      if (firstAvailable >= 0) {
+        setSelectedOfferIndex(firstAvailable);
+      }
     }
   }, [hasMultipleOffers, offers, selectedOfferIndex]);
 
@@ -128,9 +130,12 @@ const ProductDetails = () => {
   });
 
   const handleAddToCart = () => {
-    if (isSoldOut) return;
+    if (isSoldOut || currentStock <= 0) {
+      toast.error('Esta opção está sem estoque no momento');
+      return;
+    }
     if (hasMultipleOffers && selectedOfferIndex === null) {
-      toast.error('Selecione uma opção');
+      toast.error('Selecione uma opção disponível');
       return;
     }
     const cartQuantity = hasMultipleOffers ? 1 : quantity;
@@ -139,9 +144,12 @@ const ProductDetails = () => {
   };
 
   const handleBuyNow = () => {
-    if (isSoldOut) return;
+    if (isSoldOut || currentStock <= 0) {
+      toast.error('Esta opção está sem estoque no momento');
+      return;
+    }
     if (hasMultipleOffers && selectedOfferIndex === null) {
-      toast.error('Selecione uma opção');
+      toast.error('Selecione uma opção disponível');
       return;
     }
     const cartQuantity = hasMultipleOffers ? 1 : quantity;
@@ -501,17 +509,21 @@ const BuyBox = ({
               </span>
               <div className="space-y-2">
                 {offers.map((offer, idx) => {
-                  const isSelected = selectedOfferIndex === idx;
                   const offerStock = Number(offer.stock ?? 0);
+                  const isOfferOutOfStock = offerStock <= 0;
+                  const isSelected = !isOfferOutOfStock && selectedOfferIndex === idx;
                   const offerPrice = Number(offer.price ?? 0);
 
                   return (
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => setSelectedOfferIndex(idx)}
+                      disabled={isOfferOutOfStock}
+                      onClick={() => !isOfferOutOfStock && setSelectedOfferIndex(idx)}
                       className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left transition-all ${
-                        isSelected
+                        isOfferOutOfStock
+                          ? 'bg-white/[0.015] border-white/[0.05] opacity-50 cursor-not-allowed'
+                          : isSelected
                           ? 'bg-primary/12 border-primary shadow-[0_0_20px_-6px_rgba(34,197,94,0.5)]'
                           : 'bg-white/[0.02] border-white/[0.08] hover:bg-white/[0.05] hover:border-white/15'
                       }`}
@@ -519,7 +531,11 @@ const BuyBox = ({
                       <div className="flex items-center gap-3 min-w-0">
                         <div
                           className={`h-4 w-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                            isSelected ? 'border-primary' : 'border-white/25'
+                            isOfferOutOfStock
+                              ? 'border-white/15'
+                              : isSelected
+                              ? 'border-primary'
+                              : 'border-white/25'
                           }`}
                         >
                           {isSelected && (
@@ -527,20 +543,37 @@ const BuyBox = ({
                           )}
                         </div>
                         <div className="min-w-0">
-                          <p className="font-semibold text-sm text-foreground truncate">
-                            {offer.name}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <p
+                              className={`font-semibold text-sm truncate ${
+                                isOfferOutOfStock
+                                  ? 'text-muted-foreground line-through'
+                                  : 'text-foreground'
+                              }`}
+                            >
+                              {offer.name}
+                            </p>
+                            {isOfferOutOfStock && (
+                              <span className="rounded-md bg-red-500/15 border border-red-500/30 px-1.5 py-0.5 text-[10px] font-semibold text-red-400 shrink-0">
+                                Indisponível
+                              </span>
+                            )}
+                          </div>
                           <p
                             className={`text-[11px] ${
-                              offerStock > 0 ? 'text-emerald-400' : 'text-muted-foreground'
+                              isOfferOutOfStock ? 'text-red-400/80' : 'text-emerald-400'
                             }`}
                           >
-                            {offerStock > 0 ? `${offerStock} em estoque` : 'Sob consulta / Esgotado'}
+                            {isOfferOutOfStock ? 'Sem estoque' : `${offerStock} em estoque`}
                           </p>
                         </div>
                       </div>
 
-                      <span className="font-display font-bold text-sm sm:text-base text-white shrink-0">
+                      <span
+                        className={`font-display font-bold text-sm sm:text-base shrink-0 ${
+                          isOfferOutOfStock ? 'text-muted-foreground' : 'text-white'
+                        }`}
+                      >
                         {formatPrice(offerPrice)}
                       </span>
                     </button>
@@ -588,9 +621,9 @@ const BuyBox = ({
               size="lg"
               className="w-full h-12 rounded-xl btn-glow font-display font-bold text-sm sm:text-base"
               onClick={handleBuyNow}
-              disabled={hasMultipleOffers && selectedOfferIndex === null}
+              disabled={(hasMultipleOffers && selectedOfferIndex === null) || currentStock <= 0}
             >
-              Comprar Agora
+              {currentStock <= 0 ? 'Sem Estoque' : 'Comprar Agora'}
             </Button>
             <Button
               type="button"
@@ -598,7 +631,7 @@ const BuyBox = ({
               size="lg"
               className="w-full h-11 rounded-xl border-white/12 bg-white/[0.03] hover:bg-white/[0.08] font-semibold text-sm gap-2"
               onClick={handleAddToCart}
-              disabled={hasMultipleOffers && selectedOfferIndex === null}
+              disabled={(hasMultipleOffers && selectedOfferIndex === null) || currentStock <= 0}
             >
               <ShoppingCart className="h-4 w-4 text-primary" />
               <span>Adicionar ao Carrinho</span>
