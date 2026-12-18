@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Plus, Pencil, Trash2, ArrowLeft, GripVertical } from 'lucide-react';
+import { Plus, Pencil, Trash2, ArrowLeft, GripVertical, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -50,6 +50,8 @@ const SortableProductCard = ({ product, onEdit, onDelete, formatPrice }: Sortabl
     transition,
     isDragging,
   } = useSortable({ id: product.id });
+  const [isDescriptionOpen, setIsDescriptionOpen] = useState(false);
+  const descriptionText = (product.full_description || product.description || '').trim();
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -99,9 +101,40 @@ const SortableProductCard = ({ product, onEdit, onDelete, formatPrice }: Sortabl
                     <Badge variant="secondary" className="text-xs shrink-0">Inativo</Badge>
                   )}
                 </div>
-                <p className="text-xs md:text-sm text-muted-foreground line-clamp-1 hidden sm:block">
-                  {product.description}
-                </p>
+                {descriptionText && (
+                  <div className="mt-0.5">
+                    {isDescriptionOpen ? (
+                      <div
+                        className="text-xs md:text-sm text-muted-foreground leading-relaxed max-h-64 overflow-y-auto rounded-lg bg-white/[0.02] border border-white/[0.06] p-2.5 mt-1"
+                        style={{ whiteSpace: 'pre-wrap' }}
+                      >
+                        {descriptionText}
+                      </div>
+                    ) : (
+                      <p
+                        className="text-xs text-muted-foreground/80"
+                        style={{
+                          display: '-webkit-box',
+                          WebkitLineClamp: 1,
+                          WebkitBoxOrient: 'vertical',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        {descriptionText}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsDescriptionOpen((v) => !v)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline mt-1"
+                    >
+                      {isDescriptionOpen ? 'Ocultar descrição' : 'Ver descrição'}
+                      <ChevronDown
+                        className={`h-3 w-3 transition-transform ${isDescriptionOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+                  </div>
+                )}
                 <div className="flex items-center gap-2 md:gap-4 mt-1 md:mt-2 text-xs md:text-sm flex-wrap">
                   <span className="font-semibold text-primary">
                     {formatPrice(product.price)}
