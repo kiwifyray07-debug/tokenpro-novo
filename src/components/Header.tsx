@@ -10,7 +10,6 @@ import {
   ExternalLink,
   BadgeCheck,
   Zap,
-  FolderKanban,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -257,20 +256,10 @@ const Header = () => {
                 )}
 
                 {isAdmin && (
-                  <>
-                    <DropdownMenuItem onClick={() => navigate('/admin')}>
-                      <Settings className="h-4 w-4 mr-2 text-primary" />
-                      Painel Admin
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => navigate('/admin/categories')}>
-                      <FolderKanban className="h-4 w-4 mr-2 text-emerald-400" />
-                      Gerenciar Categorias
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => navigate('/my-purchases')}>
-                      <Package className="h-4 w-4 mr-2" />
-                      Minhas Compras
-                    </DropdownMenuItem>
-                  </>
+                  <DropdownMenuItem onClick={() => navigate('/admin')}>
+                    <Settings className="h-4 w-4 mr-2 text-primary" />
+                    Painel Admin
+                  </DropdownMenuItem>
                 )}
 
                 <DropdownMenuSeparator />
