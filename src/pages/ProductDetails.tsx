@@ -28,7 +28,7 @@ const ProductDetails = () => {
     return (
       <main className="container py-8 space-y-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <Skeleton className="lg:col-span-5 aspect-[4/3] rounded-lg" />
+          <Skeleton className="lg:col-span-5 aspect-video rounded-xl" />
           <div className="lg:col-span-4 space-y-4">
             <Skeleton className="h-4 w-24" />
             <Skeleton className="h-8 w-full" />
@@ -132,8 +132,8 @@ const ProductDetails = () => {
         <div className="bg-card border border-border rounded-xl p-4 md:p-6 mb-4 md:mb-6">
           {/* Mobile Layout */}
           <div className="lg:hidden space-y-4">
-            {/* Large Image at Top */}
-            <div className="w-full aspect-[4/3] rounded-lg overflow-hidden bg-secondary relative">
+            {/* Large Image at Top - 16:9 */}
+            <div className="w-full aspect-video rounded-xl overflow-hidden bg-secondary border border-border/60 shadow-md relative">
               <img
                 src={product.image_url || '/placeholder.svg'}
                 alt={product.name}
@@ -260,9 +260,9 @@ const ProductDetails = () => {
 
           {/* Desktop Layout */}
           <div className="hidden lg:grid grid-cols-12 gap-6">
-            {/* Image - Left */}
-            <div className="col-span-5">
-              <div className="product-image rounded-lg overflow-hidden bg-secondary relative">
+            {/* Image - Left (16:9 widescreen) */}
+            <div className="col-span-5 flex items-start">
+              <div className="w-full product-image rounded-xl overflow-hidden bg-secondary border border-border/60 shadow-lg relative">
                 <img
                   src={product.image_url || '/placeholder.svg'}
                   alt={product.name}

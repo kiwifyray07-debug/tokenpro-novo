@@ -111,7 +111,7 @@ const StorePage = () => {
         <div className="product-grid">
           {[...Array(8)].map((_, i) => (
             <div key={i} className="space-y-4">
-              <Skeleton className="aspect-[4/3] rounded-lg" />
+              <Skeleton className="aspect-video rounded-lg" />
               <Skeleton className="h-4 w-3/4" />
               <Skeleton className="h-6 w-1/2" />
               <Skeleton className="h-10 w-full" />

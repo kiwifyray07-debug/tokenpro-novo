@@ -363,7 +363,7 @@ const ProductForm = () => {
         <Card className="bg-card border-border">
           <CardHeader>
             <CardTitle className="text-lg">Imagem do Produto</CardTitle>
-            <p className="text-sm text-muted-foreground">Tamanho recomendado: 1536x1024 pixels</p>
+            <p className="text-sm text-muted-foreground">Tamanho recomendado: 1600x900 pixels (16:9 retangular)</p>
           </CardHeader>
           <CardContent>
             {imagePreview ? (
@@ -390,7 +390,7 @@ const ProductForm = () => {
                   Clique para fazer upload
                 </span>
                 <span className="text-xs text-muted-foreground mt-1">
-                  1536 x 1024 pixels
+                  1600 x 900 pixels (16:9)
                 </span>
                 <input
                   type="file"
@@ -406,9 +406,9 @@ const ProductForm = () => {
               onClose={() => setCropModalOpen(false)}
               imageSrc={rawImageSrc}
               onCropComplete={handleCropComplete}
-              aspectRatio={3 / 2}
-              targetWidth={1536}
-              targetHeight={1024}
+              aspectRatio={16 / 9}
+              targetWidth={1600}
+              targetHeight={900}
             />
           </CardContent>
         </Card>

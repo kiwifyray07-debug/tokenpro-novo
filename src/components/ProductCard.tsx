@@ -38,8 +38,8 @@ const ProductCard = ({ product }: ProductCardProps) => {
       className="group cursor-pointer overflow-hidden bg-card border-border card-hover animate-fade-in"
       onClick={() => navigate(`/product/${product.id}`)}
     >
-      {/* Image - 1536x1024 (3:2 ratio) */}
-      <div className="relative product-image overflow-hidden bg-secondary">
+      {/* Image - 1600x900 (16:9 widescreen ratio) */}
+      <div className="relative product-image overflow-hidden bg-secondary border-b border-border/50">
         <img
           src={product.image}
           alt={product.name}

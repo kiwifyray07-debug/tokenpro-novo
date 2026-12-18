@@ -34,8 +34,8 @@ async function getCroppedImg(
   imageSrc: string,
   pixelCrop: Area,
   rotation = 0,
-  targetWidth = 1536,
-  targetHeight = 1024
+  targetWidth = 1600,
+  targetHeight = 900
 ): Promise<Blob> {
   const image = await createImage(imageSrc);
   const canvas = document.createElement('canvas');
@@ -111,9 +111,9 @@ export const ImageCropModal = ({
   onClose,
   imageSrc,
   onCropComplete,
-  aspectRatio = 3 / 2, // 1536x1024 = 3:2
-  targetWidth = 1536,
-  targetHeight = 1024,
+  aspectRatio = 16 / 9, // 1600x900 = 16:9
+  targetWidth = 1600,
+  targetHeight = 900,
 }: ImageCropModalProps) => {
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
