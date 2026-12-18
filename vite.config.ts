@@ -22,7 +22,8 @@ export default defineConfig(({ mode }) => ({
       srcDir: "src",
       filename: "sw.ts",
       injectManifest: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // Only precache static icons/fonts so deploys never serve stale HTML/JS bundles
+        globPatterns: ["**/*.{ico,png,svg,woff2}"],
       },
       manifest: {
         name: "Token Pro",
