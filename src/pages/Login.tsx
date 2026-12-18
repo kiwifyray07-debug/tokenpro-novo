@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link, Navigate } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, ArrowLeft, Sparkles } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowLeft, Sparkles, ShieldCheck, Loader2, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
@@ -10,7 +10,7 @@ import tokenProLogo from '@/assets/token-pro-logo.png';
 
 const Login = () => {
   const navigate = useNavigate();
-  const { signIn, user } = useAuth();
+  const { signIn, signOut, user } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -19,8 +19,137 @@ const Login = () => {
   const [resetEmail, setResetEmail] = useState('');
   const [sendingReset, setSendingReset] = useState(false);
 
-  // Redirect if already logged in
-  if (user) {
+  // MFA (Google Authenticator) step state
+  const [mfaStep, setMfaStep] = useState(false);
+  const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaVerifying, setMfaVerifying] = useState(false);
+  const [checkingMfa, setCheckingMfa] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    setCheckingMfa(true);
+    supabase.auth.mfa
+      .getAuthenticatorAssuranceLevel()
+      .then(async ({ data }) => {
+        if (cancelled) return;
+        if (data?.nextLevel === 'aal2' && data?.currentLevel !== 'aal2') {
+          const { data: factors } = await supabase.auth.mfa.listFactors();
+          const verified = (factors?.totp || []).find((f) => f.status === 'verified');
+          if (verified && !cancelled) {
+            setMfaFactorId(verified.id);
+            setMfaStep(true);
+          }
+        } else {
+          setMfaStep(false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingMfa(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const handleVerifyMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaFactorId) return;
+    const cleanCode = mfaCode.replace(/\D/g, '').trim();
+    if (cleanCode.length !== 6) {
+      toast.error('Digite os 6 dígitos do Google Authenticator');
+      return;
+    }
+
+    setMfaVerifying(true);
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({
+        factorId: mfaFactorId,
+        code: cleanCode,
+      });
+      if (error) throw error;
+      toast.success('Autenticação 2FA confirmada!');
+      setMfaStep(false);
+      navigate('/', { replace: true });
+    } catch {
+      toast.error('Código inválido ou expirado. Tente o próximo código.');
+    } finally {
+      setMfaVerifying(false);
+    }
+  };
+
+  if (mfaStep) {
+    return (
+      <main className="min-h-screen flex items-center justify-center px-4 bg-background relative overflow-hidden">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute -top-40 -right-40 w-80 h-80 bg-primary/20 rounded-full blur-3xl" />
+          <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-primary/10 rounded-full blur-3xl" />
+        </div>
+
+        <div className="w-full max-w-md relative z-10">
+          <div className="vault-card p-8 shadow-2xl animate-fade-in space-y-6">
+            <div className="text-center space-y-2">
+              <div className="h-14 w-14 mx-auto rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center">
+                <ShieldCheck className="h-7 w-7 text-primary" />
+              </div>
+              <h1 className="font-display text-2xl font-bold">Autenticação em 2 Fatores</h1>
+              <p className="text-sm text-muted-foreground">
+                Digite o código de 6 dígitos do <strong>Google Authenticator</strong> para concluir o login.
+              </p>
+            </div>
+
+            <form onSubmit={handleVerifyMfa} className="space-y-4">
+              <Input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="000000"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="h-14 text-center font-mono text-2xl tracking-[0.45em] bg-secondary/70 border-white/15 focus:border-primary"
+                autoFocus
+                required
+              />
+
+              <Button
+                type="submit"
+                className="w-full h-12 text-base font-semibold btn-glow rounded-xl"
+                disabled={mfaVerifying || mfaCode.length !== 6}
+              >
+                {mfaVerifying ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Verificando...
+                  </span>
+                ) : (
+                  'Confirmar Código'
+                )}
+              </Button>
+            </form>
+
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full text-xs text-muted-foreground hover:text-foreground"
+              onClick={async () => {
+                await signOut();
+                setMfaStep(false);
+                setMfaCode('');
+              }}
+            >
+              <LogOut className="h-3.5 w-3.5 mr-1.5" />
+              Usar outra conta
+            </Button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // Redirect if already logged in and MFA is satisfied
+  if (user && !checkingMfa) {
     return <Navigate to="/" replace />;
   }
 
@@ -33,6 +162,18 @@ const Login = () => {
     if (error) {
       toast.error('Email ou senha inválidos');
     } else {
+      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') {
+        const { data: factors } = await supabase.auth.mfa.listFactors();
+        const verified = (factors?.totp || []).find((f) => f.status === 'verified');
+        if (verified) {
+          setMfaFactorId(verified.id);
+          setMfaStep(true);
+          toast.info('Digite o código do Google Authenticator para continuar.');
+          setIsLoading(false);
+          return;
+        }
+      }
       toast.success('Login realizado com sucesso!');
       navigate('/');
     }

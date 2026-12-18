@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User, Link, Store, Copy, ExternalLink, Bell, BellOff, FolderKanban, Wallet, Tag } from 'lucide-react';
+import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User, Link, Store, Copy, ExternalLink, Bell, BellOff, FolderKanban, Wallet, Tag, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAdminProducts } from '@/hooks/useProducts';
@@ -12,6 +12,7 @@ import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import ProfileSettings from '@/components/ProfileSettings';
+import AdminMfaDialog from '@/components/admin/AdminMfaDialog';
 import { toast } from 'sonner';
 import {
   AlertDialog,
@@ -37,9 +38,21 @@ const AdminDashboard = () => {
   // Check if current user is the master admin
   const isMasterAdmin = user?.id === MASTER_ADMIN_ID;
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isMfaOpen, setIsMfaOpen] = useState(false);
+  const [isMfaEnabled, setIsMfaEnabled] = useState(false);
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [showDiagnostic, setShowDiagnostic] = useState(false);
   const [isSendingTest, setIsSendingTest] = useState(false);
+
+  useEffect(() => {
+    const checkMfaStatus = async () => {
+      if (!user) return;
+      const { data } = await supabase.auth.mfa.listFactors();
+      const hasVerified = (data?.totp || []).some((f) => f.status === 'verified');
+      setIsMfaEnabled(hasVerified);
+    };
+    checkMfaStatus();
+  }, [user]);
 
   const handleSendTestNotification = async () => {
     if (!user?.id) return;
@@ -450,6 +463,36 @@ const AdminDashboard = () => {
         </Card>
 
         <Card 
+          className={`vault-card cursor-pointer card-hover ${isMfaEnabled ? 'border-emerald-500/40' : ''}`}
+          onClick={() => setIsMfaOpen(true)}
+        >
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className={`h-12 w-12 rounded-xl border flex items-center justify-center shrink-0 ${
+              isMfaEnabled
+                ? 'bg-emerald-500/15 border-emerald-500/30'
+                : 'bg-amber-500/15 border-amber-500/30'
+            }`}>
+              <ShieldCheck className={`h-6 w-6 ${isMfaEnabled ? 'text-emerald-400' : 'text-amber-400'}`} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h3 className="font-display font-semibold truncate">Autenticação 2FA</h3>
+                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                  isMfaEnabled
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                }`}>
+                  {isMfaEnabled ? 'Ativo' : 'Desativado'}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Google Authenticator para proteger o admin
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card 
           className={`bg-card border-border ${isSubscribed ? 'border-green-500/50' : ''}`}
         >
           <CardContent className="p-6 flex flex-col gap-4">
@@ -522,6 +565,13 @@ const AdminDashboard = () => {
 
       {/* Profile Modal */}
       <ProfileSettings isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
+
+      {/* 2FA Google Authenticator Modal */}
+      <AdminMfaDialog
+        open={isMfaOpen}
+        onOpenChange={setIsMfaOpen}
+        onStatusChange={setIsMfaEnabled}
+      />
 
       {/* Diagnostic Modal */}
       <AlertDialog open={showDiagnostic} onOpenChange={setShowDiagnostic}>

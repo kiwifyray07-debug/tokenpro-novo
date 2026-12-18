@@ -28,6 +28,7 @@ import ProductForm from "./pages/admin/ProductForm";
 import AdminChats from "./pages/admin/AdminChats";
 import AdminPurchases from "./pages/admin/AdminPurchases";
 import AdminReviews from "./pages/admin/AdminReviews";
+import AdminMfaGuard from "./components/admin/AdminMfaGuard";
 import Terms from "./pages/Terms";
 import Cookies from "./pages/Cookies";
 import NotFound from "./pages/NotFound";
@@ -70,7 +71,7 @@ const App = () => {
             <BrowserRouter>
               <Routes>
                 {/* Admin Chats - Full screen layout without Header/Footer */}
-                <Route path="/admin/chats" element={<AdminChats />} />
+                <Route path="/admin/chats" element={<AdminMfaGuard><AdminChats /></AdminMfaGuard>} />
 
                 {/* Auth pages - Without Header/Footer */}
                 <Route path="/login" element={<Login />} />
@@ -87,15 +88,15 @@ const App = () => {
                   <Route path="/my-purchases" element={<MyPurchases />} />
                   <Route path="/purchase/:id" element={<PurchaseDetails />} />
                   <Route path="/payment-success" element={<PaymentSuccess />} />
-                  <Route path="/admin" element={<AdminDashboard />} />
-                  <Route path="/admin/products" element={<AdminProducts />} />
-                  <Route path="/admin/categories" element={<AdminCategories />} />
-                  <Route path="/admin/gateways" element={<AdminGateways />} />
-                  <Route path="/admin/coupons" element={<AdminCoupons />} />
-                  <Route path="/admin/products/new" element={<ProductForm />} />
-                  <Route path="/admin/products/:id" element={<ProductForm />} />
-                  <Route path="/admin/purchases" element={<AdminPurchases />} />
-                  <Route path="/admin/reviews" element={<AdminReviews />} />
+                  <Route path="/admin" element={<AdminMfaGuard><AdminDashboard /></AdminMfaGuard>} />
+                  <Route path="/admin/products" element={<AdminMfaGuard><AdminProducts /></AdminMfaGuard>} />
+                  <Route path="/admin/categories" element={<AdminMfaGuard><AdminCategories /></AdminMfaGuard>} />
+                  <Route path="/admin/gateways" element={<AdminMfaGuard><AdminGateways /></AdminMfaGuard>} />
+                  <Route path="/admin/coupons" element={<AdminMfaGuard><AdminCoupons /></AdminMfaGuard>} />
+                  <Route path="/admin/products/new" element={<AdminMfaGuard><ProductForm /></AdminMfaGuard>} />
+                  <Route path="/admin/products/:id" element={<AdminMfaGuard><ProductForm /></AdminMfaGuard>} />
+                  <Route path="/admin/purchases" element={<AdminMfaGuard><AdminPurchases /></AdminMfaGuard>} />
+                  <Route path="/admin/reviews" element={<AdminMfaGuard><AdminReviews /></AdminMfaGuard>} />
                   <Route path="/terms" element={<Terms />} />
                   <Route path="/cookies" element={<Cookies />} />
                   <Route path="*" element={<NotFound />} />
