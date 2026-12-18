@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User, Link, Store, Copy, ExternalLink, Bell, BellOff, FolderKanban, Wallet } from 'lucide-react';
+import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User, Link, Store, Copy, ExternalLink, Bell, BellOff, FolderKanban, Wallet, Tag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAdminProducts } from '@/hooks/useProducts';
@@ -342,6 +342,23 @@ const AdminDashboard = () => {
               <h3 className="font-display font-semibold">Gateways & Pagamento</h3>
               <p className="text-sm text-muted-foreground">
                 Configure Mercado Pago, Efí Bank, PIX e Cartão
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card 
+          className="vault-card cursor-pointer card-hover"
+          onClick={() => navigate('/admin/coupons')}
+        >
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-xl bg-pink-500/15 border border-pink-500/25 flex items-center justify-center shrink-0">
+              <Tag className="h-6 w-6 text-pink-400" />
+            </div>
+            <div>
+              <h3 className="font-display font-semibold">Cupons de Desconto</h3>
+              <p className="text-sm text-muted-foreground">
+                Crie cupons em % ou R$ por produto ou loja
               </p>
             </div>
           </CardContent>

@@ -27,6 +27,27 @@ export interface CouponInput {
   expires_at?: string | null;
 }
 
+// Fetch ALL coupons for current admin
+export const useAdminCoupons = () => {
+  const { user } = useAuth();
+
+  return useQuery({
+    queryKey: ['coupons', 'admin', user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const { data, error } = await supabase
+        .from('coupons')
+        .select('*')
+        .eq('owner_id', user.id)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      return (data || []) as Coupon[];
+    },
+    enabled: !!user?.id,
+  });
+};
+
 // Fetch coupons for a specific product (admin)
 export const useProductCoupons = (productId: string) => {
   return useQuery({
@@ -72,6 +93,36 @@ export const useCreateCoupon = () => {
         toast.error('Este código de cupom já existe!');
       } else {
         toast.error('Erro ao criar cupom: ' + error.message);
+      }
+    },
+  });
+};
+
+// Update coupon (toggle active or edit fields)
+export const useUpdateCoupon = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, ...updates }: Partial<CouponInput> & { id: string }) => {
+      const { data, error } = await supabase
+        .from('coupons')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data as Coupon;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['coupons'] });
+      toast.success('Cupom atualizado!');
+    },
+    onError: (error: any) => {
+      if (error.message?.includes('unique')) {
+        toast.error('Este código de cupom já existe!');
+      } else {
+        toast.error('Erro ao atualizar cupom: ' + error.message);
       }
     },
   });
