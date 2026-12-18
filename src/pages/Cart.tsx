@@ -187,8 +187,9 @@ const Cart = () => {
     setProductNameToRemove('');
   };
 
-  const startPixPayment = useCallback(async () => {
-    if (!user) return;
+  const startPixPayment = useCallback(async (overrideUserId?: string) => {
+    const activeUserId = overrideUserId || user?.id;
+    if (!activeUserId) return;
 
     setPaymentLoading(true);
     setPaymentError(null);
@@ -212,7 +213,7 @@ const Cart = () => {
           description: `Compra na Token Pro - ${items.length} item(s)`,
           email: customerEmail.trim(),
           name: customerName.trim(),
-          userId: user.id,
+          userId: activeUserId,
           items: itemsWithOffer,
         },
       });
@@ -235,8 +236,9 @@ const Cart = () => {
     }
   }, [user, finalPrice, items, customerEmail, customerName]);
 
-  const startCardPayment = useCallback(async () => {
-    if (!user) return;
+  const startCardPayment = useCallback(async (overrideUserId?: string) => {
+    const activeUserId = overrideUserId || user?.id;
+    if (!activeUserId) return;
     setCardRedirectLoading(true);
     try {
       const itemsWithOffer = items.map(({ product, quantity }) => ({
@@ -254,7 +256,7 @@ const Cart = () => {
           description: `Compra na Token Pro - ${items.length} item(s)`,
           email: customerEmail.trim(),
           name: customerName.trim(),
-          userId: user.id,
+          userId: activeUserId,
           items: itemsWithOffer,
         },
       });
@@ -275,11 +277,11 @@ const Cart = () => {
     }
   }, [user, finalPrice, items, customerEmail, customerName]);
 
-  const startSelectedPayment = useCallback(async () => {
+  const startSelectedPayment = useCallback(async (overrideUserId?: string) => {
     if (selectedMethod === 'card') {
-      await startCardPayment();
+      await startCardPayment(overrideUserId);
     } else {
-      await startPixPayment();
+      await startPixPayment(overrideUserId);
     }
   }, [selectedMethod, startCardPayment, startPixPayment]);
 
@@ -732,6 +734,14 @@ const Cart = () => {
       email={customerEmail}
       onNameChange={setCustomerName}
       onEmailChange={setCustomerEmail}
+      paymentMethodLabel={selectedMethod === 'card' ? 'Cartão de Crédito' : 'PIX'}
+      onAuthSuccess={(newUserId) => {
+        setPendingCheckoutAfterRegister(false);
+        setShowRegisterDialog(false);
+        window.setTimeout(() => {
+          startSelectedPayment(newUserId);
+        }, 120);
+      }}
     />
     </>
   );
