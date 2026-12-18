@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User, Link, Store, Copy, ExternalLink, Bell, BellOff } from 'lucide-react';
+import { Package, Plus, Users, ShoppingCart, TrendingUp, MessageSquare, CreditCard, Star, User, Link, Store, Copy, ExternalLink, Bell, BellOff, FolderKanban } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAdminProducts } from '@/hooks/useProducts';
+import { useAdminCategories } from '@/hooks/useCategories';
 import { useMyStore } from '@/hooks/useStore';
 import { useAuth } from '@/hooks/useAuth';
 import { useOneSignal } from '@/hooks/useOneSignal';
@@ -29,6 +30,7 @@ const AdminDashboard = () => {
   const navigate = useNavigate();
   const { isAdmin, isLoading: authLoading, user } = useAuth();
   const { data: products, isLoading } = useAdminProducts();
+  const { data: adminCategories = [] } = useAdminCategories();
   const { data: myStore } = useMyStore();
   const { isSubscribed, requestPermission, forceResubscribe, diagnosticInfo } = useOneSignal();
 
@@ -185,13 +187,26 @@ const AdminDashboard = () => {
     <main className="container py-6 md:py-8 px-3 md:px-4 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-8">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold">Painel Admin</h1>
-          <p className="text-muted-foreground text-sm mt-1">Gerencie seus produtos e vendas</p>
+          <span className="text-[11px] font-display font-bold uppercase tracking-[0.16em] text-primary">
+            Administração
+          </span>
+          <h1 className="font-display text-2xl md:text-3xl font-bold tracking-tight">Painel Admin</h1>
+          <p className="text-muted-foreground text-sm mt-1">Gerencie seus produtos, categorias e vendas</p>
         </div>
-        <Button className="btn-glow w-full sm:w-auto" onClick={() => navigate('/admin/products/new')}>
-          <Plus className="h-4 w-4 mr-2" />
-          Novo Produto
-        </Button>
+        <div className="flex items-center gap-2.5 w-full sm:w-auto">
+          <Button
+            variant="outline"
+            className="rounded-xl border-white/10 bg-white/[0.03] hover:bg-white/[0.08] flex-1 sm:flex-none"
+            onClick={() => navigate('/admin/categories')}
+          >
+            <FolderKanban className="h-4 w-4 mr-2 text-primary" />
+            Categorias
+          </Button>
+          <Button className="btn-glow rounded-xl font-semibold flex-1 sm:flex-none" onClick={() => navigate('/admin/products/new')}>
+            <Plus className="h-4 w-4 mr-2" />
+            Novo Produto
+          </Button>
+        </div>
       </div>
 
       {/* Store Link Card */}
@@ -275,17 +290,17 @@ const AdminDashboard = () => {
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 md:gap-4">
         <Card 
-          className="bg-card border-border cursor-pointer card-hover"
+          className="vault-card cursor-pointer card-hover"
           onClick={() => navigate('/admin/products')}
         >
           <CardContent className="p-6 flex items-center gap-4">
-            <div className="h-12 w-12 rounded-lg bg-primary/20 flex items-center justify-center">
+            <div className="h-12 w-12 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center shrink-0">
               <Package className="h-6 w-6 text-primary" />
             </div>
             <div>
-              <h3 className="font-semibold">Gerenciar Produtos</h3>
+              <h3 className="font-display font-semibold">Gerenciar Produtos</h3>
               <p className="text-sm text-muted-foreground">
                 Adicione, edite ou remova produtos
               </p>
@@ -294,15 +309,37 @@ const AdminDashboard = () => {
         </Card>
 
         <Card 
-          className="bg-card border-border cursor-pointer card-hover"
+          className="vault-card cursor-pointer card-hover"
+          onClick={() => navigate('/admin/categories')}
+        >
+          <CardContent className="p-6 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0">
+              <FolderKanban className="h-6 w-6 text-emerald-400" />
+            </div>
+            <div>
+              <h3 className="font-display font-semibold flex items-center gap-2">
+                <span>Gerenciar Categorias</span>
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-primary/15 text-primary font-medium">
+                  {adminCategories.length}
+                </span>
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                Crie categorias e adicione produtos nelas
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card 
+          className="vault-card cursor-pointer card-hover"
           onClick={() => navigate('/admin/purchases')}
         >
           <CardContent className="p-6 flex items-center gap-4">
-            <div className="h-12 w-12 rounded-lg bg-green-500/20 flex items-center justify-center">
-              <CreditCard className="h-6 w-6 text-green-500" />
+            <div className="h-12 w-12 rounded-xl bg-green-500/15 border border-green-500/25 flex items-center justify-center shrink-0">
+              <CreditCard className="h-6 w-6 text-green-400" />
             </div>
             <div>
-              <h3 className="font-semibold">{isMasterAdmin ? 'Pagamentos e Usuários' : 'Pagamentos'}</h3>
+              <h3 className="font-display font-semibold">{isMasterAdmin ? 'Pagamentos e Usuários' : 'Pagamentos'}</h3>
               <p className="text-sm text-muted-foreground">
                 {isMasterAdmin ? 'Gerencie pagamentos e usuários' : 'Gerencie seus pagamentos'}
               </p>
@@ -311,15 +348,15 @@ const AdminDashboard = () => {
         </Card>
 
         <Card 
-          className="bg-card border-border cursor-pointer card-hover"
+          className="vault-card cursor-pointer card-hover"
           onClick={() => navigate('/admin/chats')}
         >
           <CardContent className="p-6 flex items-center gap-4">
-            <div className="h-12 w-12 rounded-lg bg-accent/20 flex items-center justify-center">
-              <MessageSquare className="h-6 w-6 text-accent" />
+            <div className="h-12 w-12 rounded-xl bg-cyan-500/15 border border-cyan-500/25 flex items-center justify-center shrink-0">
+              <MessageSquare className="h-6 w-6 text-cyan-400" />
             </div>
             <div>
-              <h3 className="font-semibold">Chats</h3>
+              <h3 className="font-display font-semibold">Chats</h3>
               <p className="text-sm text-muted-foreground">
                 Converse com compradores
               </p>
@@ -328,15 +365,15 @@ const AdminDashboard = () => {
         </Card>
 
         <Card 
-          className="bg-card border-border cursor-pointer card-hover"
+          className="vault-card cursor-pointer card-hover"
           onClick={() => navigate('/admin/reviews')}
         >
           <CardContent className="p-6 flex items-center gap-4">
-            <div className="h-12 w-12 rounded-lg bg-yellow-500/20 flex items-center justify-center">
-              <Star className="h-6 w-6 text-yellow-500" />
+            <div className="h-12 w-12 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center shrink-0">
+              <Star className="h-6 w-6 text-amber-400" />
             </div>
             <div>
-              <h3 className="font-semibold">Avaliações</h3>
+              <h3 className="font-display font-semibold">Avaliações</h3>
               <p className="text-sm text-muted-foreground">
                 Gerencie as avaliações
               </p>
@@ -345,15 +382,15 @@ const AdminDashboard = () => {
         </Card>
 
         <Card 
-          className="bg-card border-border cursor-pointer card-hover"
+          className="vault-card cursor-pointer card-hover"
           onClick={() => navigate('/admin/products/new')}
         >
           <CardContent className="p-6 flex items-center gap-4">
-            <div className="h-12 w-12 rounded-lg bg-blue-500/20 flex items-center justify-center">
-              <Plus className="h-6 w-6 text-blue-500" />
+            <div className="h-12 w-12 rounded-xl bg-blue-500/15 border border-blue-500/25 flex items-center justify-center shrink-0">
+              <Plus className="h-6 w-6 text-blue-400" />
             </div>
             <div>
-              <h3 className="font-semibold">Adicionar Produto</h3>
+              <h3 className="font-display font-semibold">Adicionar Produto</h3>
               <p className="text-sm text-muted-foreground">
                 Cadastre um novo produto
               </p>
@@ -362,15 +399,15 @@ const AdminDashboard = () => {
         </Card>
 
         <Card 
-          className="bg-card border-border cursor-pointer card-hover"
+          className="vault-card cursor-pointer card-hover"
           onClick={() => setIsProfileOpen(true)}
         >
           <CardContent className="p-6 flex items-center gap-4">
-            <div className="h-12 w-12 rounded-lg bg-purple-500/20 flex items-center justify-center">
-              <User className="h-6 w-6 text-purple-500" />
+            <div className="h-12 w-12 rounded-xl bg-purple-500/15 border border-purple-500/25 flex items-center justify-center shrink-0">
+              <User className="h-6 w-6 text-purple-400" />
             </div>
             <div>
-              <h3 className="font-semibold">Meu Perfil</h3>
+              <h3 className="font-display font-semibold">Meu Perfil</h3>
               <p className="text-sm text-muted-foreground">
                 Altere sua foto, nome e senha
               </p>

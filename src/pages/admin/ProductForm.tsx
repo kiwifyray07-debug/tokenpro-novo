@@ -16,6 +16,7 @@ import CouponsSection from '@/components/admin/CouponsSection';
 import AccountsStockSection from '@/components/admin/AccountsStockSection';
 import { ImageCropModal } from '@/components/ImageCropModal';
 import { PRODUCT_CATEGORIES } from '@/constants/categories';
+import { useAdminCategories } from '@/hooks/useCategories';
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
 
 const ProductForm = () => {
@@ -25,6 +26,7 @@ const ProductForm = () => {
   
   const { isAdmin, isLoading: authLoading, user } = useAuth();
   const { data: existingProduct, isLoading: productLoading } = useProduct(id || '');
+  const { data: adminCategories = [] } = useAdminCategories();
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
 
@@ -432,7 +434,16 @@ const ProductForm = () => {
             </div>
 
             <div>
-              <Label htmlFor="category">Categoria *</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="category">Categoria *</Label>
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/categories')}
+                  className="text-xs text-primary hover:underline font-medium"
+                >
+                  + Gerenciar categorias
+                </button>
+              </div>
               <Select
                 value={formData.category}
                 onValueChange={(value) => setFormData(prev => ({ ...prev, category: value }))}
@@ -441,7 +452,10 @@ const ProductForm = () => {
                   <SelectValue placeholder="Selecione uma categoria" />
                 </SelectTrigger>
                 <SelectContent>
-                  {PRODUCT_CATEGORIES.map((category) => (
+                  {(adminCategories.length > 0
+                    ? adminCategories.map((c) => ({ id: c.slug, name: c.name, icon: c.icon }))
+                    : PRODUCT_CATEGORIES
+                  ).map((category) => (
                     <SelectItem key={category.id} value={category.id}>
                       <span className="flex items-center gap-2">
                         <span>{category.icon}</span>

@@ -81,19 +81,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (nextSession?.user) {
         // Ensure profile exists so master admin can always see new users.
-        // (Sometimes the DB trigger is not present, so we guarantee it here.)
         void ensureProfile(nextSession.user);
 
-        // Use setTimeout to avoid blocking the auth state change
+        // Wait for admin check before releasing loading state so direct /admin refreshes never redirect prematurely
         setTimeout(async () => {
           const adminStatus = await checkAdminRole(nextSession.user.id);
           setIsAdmin(adminStatus);
+          setIsLoading(false);
         }, 0);
       } else {
         setIsAdmin(false);
+        setIsLoading(false);
       }
-
-      setIsLoading(false);
     });
 
     // THEN get initial session

@@ -74,8 +74,8 @@ const SortableProductCard = ({ product, onEdit, onDelete, formatPrice }: Sortabl
             <GripVertical className="h-5 w-5 text-muted-foreground hover:text-foreground transition-colors" />
           </div>
 
-          {/* Image */}
-          <div className="h-16 w-16 md:h-20 md:w-20 rounded-lg overflow-hidden bg-secondary shrink-0">
+          {/* Image - 16:9 thumbnail */}
+          <div className="h-14 w-24 md:h-16 md:w-28 rounded-xl overflow-hidden bg-secondary shrink-0 border border-white/10">
             {product.image_url ? (
               <img
                 src={product.image_url}

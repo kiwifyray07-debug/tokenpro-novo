@@ -20,10 +20,13 @@ import PurchaseDetails from "./pages/PurchaseDetails";
 import PaymentSuccess from "./pages/PaymentSuccess";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminProducts from "./pages/admin/AdminProducts";
+import AdminCategories from "./pages/admin/AdminCategories";
 import ProductForm from "./pages/admin/ProductForm";
 import AdminChats from "./pages/admin/AdminChats";
 import AdminPurchases from "./pages/admin/AdminPurchases";
 import AdminReviews from "./pages/admin/AdminReviews";
+import Terms from "./pages/Terms";
+import Cookies from "./pages/Cookies";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -73,10 +76,13 @@ const App = () => {
                   <Route path="/payment-success" element={<PaymentSuccess />} />
                   <Route path="/admin" element={<AdminDashboard />} />
                   <Route path="/admin/products" element={<AdminProducts />} />
+                  <Route path="/admin/categories" element={<AdminCategories />} />
                   <Route path="/admin/products/new" element={<ProductForm />} />
                   <Route path="/admin/products/:id" element={<ProductForm />} />
                   <Route path="/admin/purchases" element={<AdminPurchases />} />
                   <Route path="/admin/reviews" element={<AdminReviews />} />
+                  <Route path="/terms" element={<Terms />} />
+                  <Route path="/cookies" element={<Cookies />} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
               </Routes>

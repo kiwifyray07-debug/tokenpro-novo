@@ -2,82 +2,101 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
-
 @layer base {
   :root {
-    --background: 220 20% 4%;
-    --foreground: 0 0% 98%;
+    --background: 155 24% 3.5%;
+    --foreground: 140 15% 96%;
 
-    --card: 220 15% 8%;
-    --card-foreground: 0 0% 98%;
+    --card: 155 20% 6%;
+    --card-foreground: 140 15% 96%;
 
-    --popover: 220 15% 8%;
-    --popover-foreground: 0 0% 98%;
+    --popover: 155 20% 6.5%;
+    --popover-foreground: 140 15% 96%;
 
-    --primary: 142 71% 45%;
-    --primary-foreground: 0 0% 2%;
+    --primary: 145 78% 46%;
+    --primary-foreground: 155 35% 5%;
 
-    --secondary: 220 15% 15%;
-    --secondary-foreground: 0 0% 98%;
+    --secondary: 155 16% 11%;
+    --secondary-foreground: 140 15% 92%;
 
-    --muted: 220 15% 15%;
-    --muted-foreground: 220 10% 55%;
+    --muted: 155 14% 12%;
+    --muted-foreground: 150 9% 58%;
 
-    --accent: 217 91% 60%;
-    --accent-foreground: 0 0% 98%;
+    --accent: 162 82% 42%;
+    --accent-foreground: 155 35% 5%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 220 15% 18%;
-    --input: 220 15% 18%;
-    --ring: 142 71% 45%;
+    --border: 155 14% 14%;
+    --input: 155 14% 14%;
+    --ring: 145 78% 46%;
 
     --radius: 0.75rem;
 
-    /* Custom tokens */
-    --success: 142 71% 45%;
-    --warning: 38 92% 50%;
-    --discount: 0 84% 60%;
-    
-    --gradient-primary: linear-gradient(135deg, hsl(142 71% 45%) 0%, hsl(160 71% 35%) 100%);
-    --gradient-card: linear-gradient(180deg, hsl(220 15% 10%) 0%, hsl(220 15% 6%) 100%);
-    --gradient-accent: linear-gradient(135deg, hsl(217 91% 60%) 0%, hsl(250 91% 60%) 100%);
-    
-    --shadow-card: 0 4px 24px -4px hsla(0, 0%, 0%, 0.5);
-    --shadow-glow: 0 0 20px hsla(142, 71%, 45%, 0.3);
+    --success: 145 78% 46%;
+    --warning: 38 92% 52%;
+    --discount: 145 78% 46%;
   }
 
-  .dark {
-    --background: 220 20% 4%;
-    --foreground: 0 0% 98%;
-  }
-}
-
-@layer base {
   * {
     @apply border-border;
   }
 
+  html {
+    scroll-behavior: smooth;
+    color-scheme: dark;
+  }
+
   body {
-    @apply bg-background text-foreground font-sans antialiased;
-    font-family: 'Inter', sans-serif;
+    @apply bg-background text-foreground font-sans antialiased selection:bg-primary/30 selection:text-foreground;
+    background-image:
+      radial-gradient(ellipse 80% 45% at 50% -10%, hsla(145, 78%, 46%, 0.09), transparent 70%);
+    background-attachment: fixed;
   }
 }
 
 @layer components {
+  /* Architectural subtle grid backdrop */
+  .vault-grid-bg {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+
+  /* Elevated obsidian vault surface */
+  .vault-card {
+    @apply bg-[#0b100d]/95 border border-white/[0.07] rounded-2xl;
+    box-shadow:
+      0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
+      0 12px 32px -18px rgba(0, 0, 0, 0.85);
+  }
+
   .card-hover {
-    @apply transition-all duration-300 hover:border-primary/50 hover:shadow-[0_0_20px_hsla(142,71%,45%,0.15)];
+    @apply transition-all duration-300 ease-out;
+  }
+
+  .card-hover:hover {
+    border-color: hsla(145, 78%, 46%, 0.42);
+    transform: translateY(-4px);
+    box-shadow:
+      0 1px 0 0 rgba(34, 197, 94, 0.14) inset,
+      0 18px 42px -18px hsla(145, 78%, 46%, 0.34),
+      0 12px 24px -12px rgba(0, 0, 0, 0.75);
   }
 
   .btn-glow {
-    @apply relative overflow-hidden;
-    box-shadow: 0 0 20px hsla(142, 71%, 45%, 0.3);
+    @apply transition-all duration-200 active:scale-[0.98];
+    box-shadow:
+      0 1px 0 0 rgba(255, 255, 255, 0.28) inset,
+      0 0 22px -4px hsla(145, 78%, 46%, 0.45);
   }
 
   .btn-glow:hover {
-    box-shadow: 0 0 30px hsla(142, 71%, 45%, 0.5);
+    box-shadow:
+      0 1px 0 0 rgba(255, 255, 255, 0.36) inset,
+      0 0 32px -2px hsla(145, 78%, 46%, 0.65);
   }
 
   .price-original {
@@ -85,15 +104,15 @@
   }
 
   .price-current {
-    @apply text-2xl font-bold text-foreground;
+    @apply font-display text-2xl font-bold text-foreground;
   }
 
   .discount-badge {
-    @apply bg-primary/20 text-primary px-2 py-0.5 rounded text-xs font-semibold;
+    @apply bg-primary/20 text-primary px-2 py-0.5 rounded-md text-xs font-semibold border border-primary/30;
   }
 
   .product-grid {
-    @apply grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4;
+    @apply grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5;
   }
 
   .product-image {
@@ -101,20 +120,20 @@
   }
 
   .search-input {
-    @apply bg-secondary border-border focus:border-primary/50 focus:ring-primary/20;
+    @apply bg-white/[0.04] border-white/[0.08] focus:border-primary/50 focus:ring-primary/20;
   }
 }
 
 @layer utilities {
   .text-gradient {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-primary to-accent;
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-emerald-300 via-primary to-teal-300;
   }
-  
+
   /* Safe area for mobile devices with notch/home indicator */
   .safe-area-bottom {
     padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
   }
-  
+
   .safe-area-top {
     padding-top: max(0.75rem, env(safe-area-inset-top));
   }
