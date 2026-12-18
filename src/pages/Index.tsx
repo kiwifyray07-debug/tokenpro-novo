@@ -25,7 +25,7 @@ import {
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import CategoryFilter from '@/components/CategoryFilter';
-import PixLogo from '@/components/icons/PixLogo';
+import PixLogo from '@/components/PixLogo';
 
 const mapProductToCard = (product: ProductDB) => ({
   id: product.id,

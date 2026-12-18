@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ShieldCheck, Zap, Headphones, ExternalLink, Lock } from 'lucide-react';
 import tokenProLogo from '@/assets/token-pro-logo.png';
-import PixLogo from '@/components/icons/PixLogo';
+import PixLogo from '@/components/PixLogo';
 
 const Footer = () => {
   return (

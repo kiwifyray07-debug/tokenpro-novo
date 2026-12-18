@@ -20,7 +20,7 @@ import { useCategories } from '@/hooks/useCategories';
 import { useCart } from '@/contexts/CartContext';
 import ProductCard from '@/components/ProductCard';
 import ProductReviews from '@/components/ProductReviews';
-import PixLogo from '@/components/icons/PixLogo';
+import PixLogo from '@/components/PixLogo';
 import { useState, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 
