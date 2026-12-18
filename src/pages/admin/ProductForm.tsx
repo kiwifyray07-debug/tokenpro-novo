@@ -18,6 +18,7 @@ import { ImageCropModal } from '@/components/ImageCropModal';
 import { PRODUCT_CATEGORIES } from '@/constants/categories';
 import { useAdminCategories } from '@/hooks/useCategories';
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
+import { handleFormattedPaste } from '@/lib/formatPaste';
 
 const ProductForm = () => {
   const navigate = useNavigate();
@@ -771,12 +772,17 @@ const ProductForm = () => {
                 id="description"
                 value={formData.description}
                 onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                onPaste={(e) =>
+                  handleFormattedPaste(e, formData.description || '', (next) =>
+                    setFormData((prev) => ({ ...prev, description: next }))
+                  )
+                }
                 placeholder="Descrição completa do produto com emojis, formatação, etc..."
                 className="bg-secondary mt-1 min-h-[200px] whitespace-pre-wrap"
                 rows={10}
               />
               <p className="text-xs text-muted-foreground mt-1">
-                Dica: Use emojis 🎁 e quebras de linha para formatar sua descrição
+                Dica: cole direto do Gemini/ChatGPT/Docs que a formatação (listas, negrito, parágrafos) é mantida. Use **texto** para negrito e • para listas.
               </p>
             </div>
           </CardContent>
@@ -1081,6 +1087,11 @@ const ProductForm = () => {
                       <Textarea
                         value={offer.description || ''}
                         onChange={(e) => updateOffer(index, 'description', e.target.value)}
+                        onPaste={(e) =>
+                          handleFormattedPaste(e, offer.description || '', (next) =>
+                            updateOffer(index, 'description', next)
+                          )
+                        }
                         placeholder={`Descreva os detalhes específicos de "${offer.name || `Oferta ${index + 1}`}" (ex: duração, garantia, recursos incluídos)...`}
                         className="bg-background min-h-[110px] text-sm whitespace-pre-wrap"
                         rows={4}

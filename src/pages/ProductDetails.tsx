@@ -22,6 +22,7 @@ import { useCart } from '@/contexts/CartContext';
 import ProductCard from '@/components/ProductCard';
 import ProductReviews from '@/components/ProductReviews';
 import PixLogo from '@/components/PixLogo';
+import FormattedDescription from '@/components/FormattedDescription';
 import { useState, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 
@@ -430,13 +431,11 @@ const ProductDetails = () => {
                 </div>
 
                 {activeDescription && (
-                  <div
+                  <FormattedDescription
                     key={selectedOfferIndex ?? 'default'}
+                    text={activeDescription}
                     className="text-sm text-foreground/90 leading-relaxed animate-fade-in"
-                    style={{ whiteSpace: 'pre-wrap' }}
-                  >
-                    {activeDescription}
-                  </div>
+                  />
                 )}
 
                 {youtubeId && (
