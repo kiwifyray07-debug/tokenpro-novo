@@ -156,6 +156,23 @@ const ProductDetails = () => {
   const currentPrice = selectedOffer
     ? Number((selectedOffer as any)?.price ?? 0)
     : Number(product.price);
+  const currentOriginalPrice = selectedOffer
+    ? (selectedOffer as any)?.original_price && Number((selectedOffer as any).original_price) > currentPrice
+      ? Number((selectedOffer as any).original_price)
+      : null
+    : product.original_price && Number(product.original_price) > currentPrice
+      ? Number(product.original_price)
+      : null;
+  const currentDiscountPercent = (() => {
+    const rawDiscount = selectedOffer
+      ? Number((selectedOffer as any)?.discount_percent ?? 0)
+      : Number(product.discount_percent ?? 0);
+    if (rawDiscount > 0) return rawDiscount;
+    if (currentOriginalPrice && currentOriginalPrice > currentPrice && currentPrice > 0) {
+      return Math.round(((currentOriginalPrice - currentPrice) / currentOriginalPrice) * 100);
+    }
+    return 0;
+  })();
   const currentStock = selectedOffer
     ? Number((selectedOffer as any)?.stock ?? 0)
     : Number(product.stock);
@@ -359,6 +376,8 @@ const ProductDetails = () => {
                 setQuantity={setQuantity}
                 currentStock={currentStock}
                 priceFormatted={priceFormatted}
+                currentOriginalPrice={currentOriginalPrice}
+                currentDiscountPercent={currentDiscountPercent}
                 formatPrice={formatPrice}
                 handleBuyNow={handleBuyNow}
                 handleAddToCart={handleAddToCart}
@@ -455,6 +474,8 @@ const ProductDetails = () => {
               setQuantity={setQuantity}
               currentStock={currentStock}
               priceFormatted={priceFormatted}
+              currentOriginalPrice={currentOriginalPrice}
+              currentDiscountPercent={currentDiscountPercent}
               formatPrice={formatPrice}
               handleBuyNow={handleBuyNow}
               handleAddToCart={handleAddToCart}
@@ -513,6 +534,8 @@ interface BuyBoxProps {
   setQuantity: (q: number) => void;
   currentStock: number;
   priceFormatted: string;
+  currentOriginalPrice: number | null;
+  currentDiscountPercent: number;
   formatPrice: (price: number) => string;
   handleBuyNow: () => void;
   handleAddToCart: () => void;
@@ -529,6 +552,8 @@ const BuyBox = ({
   setQuantity,
   currentStock,
   priceFormatted,
+  currentOriginalPrice,
+  currentDiscountPercent,
   formatPrice,
   handleBuyNow,
   handleAddToCart,
@@ -542,9 +567,9 @@ const BuyBox = ({
             <Package className="h-3.5 w-3.5 text-primary" />
             +{product.sold || 0} vendidos
           </span>
-          {product.discount_percent && product.discount_percent > 0 && !isSoldOut && (
+          {currentDiscountPercent > 0 && !isSoldOut && (
             <span className="rounded-full bg-primary/15 border border-primary/30 text-emerald-300 px-2.5 py-0.5 text-[11px] font-display font-bold">
-              -{product.discount_percent}% OFF
+              -{currentDiscountPercent}% OFF
             </span>
           )}
         </div>
@@ -590,10 +615,17 @@ const BuyBox = ({
 
       {/* Price Display */}
       <div className="rounded-xl bg-white/[0.025] border border-white/[0.06] p-4 space-y-1">
-        {product.original_price && (
-          <span className="block text-xs text-muted-foreground line-through">
-            {formatPrice(Number(product.original_price))}
-          </span>
+        {currentOriginalPrice && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground line-through">
+              {formatPrice(currentOriginalPrice)}
+            </span>
+            {currentDiscountPercent > 0 && (
+              <span className="text-[10px] font-display font-bold px-1.5 py-0.5 rounded bg-primary/15 text-emerald-300 border border-primary/30">
+                -{currentDiscountPercent}%
+              </span>
+            )}
+          </div>
         )}
         <div className="flex items-baseline justify-between gap-2 flex-wrap">
           <span className="font-display text-3xl font-bold tracking-tight text-white">
@@ -630,6 +662,16 @@ const BuyBox = ({
                   const isOfferOutOfStock = offerStock <= 0;
                   const isSelected = !isOfferOutOfStock && selectedOfferIndex === idx;
                   const offerPrice = Number(offer.price ?? 0);
+                  const offerOriginalPrice =
+                    offer.original_price && Number(offer.original_price) > offerPrice
+                      ? Number(offer.original_price)
+                      : null;
+                  const offerDiscount =
+                    offer.discount_percent && Number(offer.discount_percent) > 0
+                      ? Number(offer.discount_percent)
+                      : offerOriginalPrice && offerPrice > 0
+                        ? Math.round(((offerOriginalPrice - offerPrice) / offerOriginalPrice) * 100)
+                        : 0;
 
                   return (
                     <button
@@ -686,13 +728,27 @@ const BuyBox = ({
                         </div>
                       </div>
 
-                      <span
-                        className={`font-display font-bold text-sm sm:text-base shrink-0 ${
-                          isOfferOutOfStock ? 'text-muted-foreground' : 'text-white'
-                        }`}
-                      >
-                        {formatPrice(offerPrice)}
-                      </span>
+                      <div className="text-right shrink-0 space-y-0.5">
+                        {offerOriginalPrice && (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <span className="text-[11px] text-muted-foreground line-through">
+                              {formatPrice(offerOriginalPrice)}
+                            </span>
+                            {offerDiscount > 0 && (
+                              <span className="text-[10px] font-display font-bold px-1.5 py-0.2 rounded bg-primary/15 text-emerald-300 border border-primary/30">
+                                -{offerDiscount}%
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <span
+                          className={`block font-display font-bold text-sm sm:text-base ${
+                            isOfferOutOfStock ? 'text-muted-foreground' : 'text-white'
+                          }`}
+                        >
+                          {formatPrice(offerPrice)}
+                        </span>
+                      </div>
                     </button>
                   );
                 })}

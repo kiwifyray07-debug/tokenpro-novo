@@ -70,6 +70,7 @@ const ProductForm = () => {
   // Offers state
   const [offers, setOffers] = useState<ProductOffer[]>([]);
   const [offerPriceDisplays, setOfferPriceDisplays] = useState<string[]>([]);
+  const [offerOriginalPriceDisplays, setOfferOriginalPriceDisplays] = useState<string[]>([]);
   const [offerToDeleteIndex, setOfferToDeleteIndex] = useState<number | null>(null);
 
   useEffect(() => {
@@ -133,6 +134,9 @@ const ProductForm = () => {
       const existingOffers = existingProduct.offers || [];
       setOffers(existingOffers);
       setOfferPriceDisplays(existingOffers.map(o => formatPriceInput(o.price)));
+      setOfferOriginalPriceDisplays(
+        existingOffers.map(o => (o.original_price && o.original_price > 0 ? formatPriceInput(o.original_price) : ''))
+      );
     }
   }, [isEditing, existingProduct]);
 
@@ -177,8 +181,9 @@ const ProductForm = () => {
 
   // Add new offer
   const addOffer = () => {
-    setOffers((prev) => [...prev, { name: '', price: 0, stock: 0 }]);
+    setOffers((prev) => [...prev, { name: '', price: 0, original_price: undefined, discount_percent: undefined, stock: 0 }]);
     setOfferPriceDisplays((prev) => [...prev, '']);
+    setOfferOriginalPriceDisplays((prev) => [...prev, '']);
   };
 
   // Remove offer (confirm first)
@@ -186,11 +191,12 @@ const ProductForm = () => {
     if (offerToDeleteIndex === null) return;
     setOffers((prev) => prev.filter((_, i) => i !== offerToDeleteIndex));
     setOfferPriceDisplays((prev) => prev.filter((_, i) => i !== offerToDeleteIndex));
+    setOfferOriginalPriceDisplays((prev) => prev.filter((_, i) => i !== offerToDeleteIndex));
     setOfferToDeleteIndex(null);
   };
 
   // Update offer
-  const updateOffer = (index: number, field: keyof ProductOffer, value: string | number | boolean) => {
+  const updateOffer = (index: number, field: keyof ProductOffer, value: string | number | boolean | undefined) => {
     setOffers((prev) => {
       const next = [...prev];
       next[index] = { ...next[index], [field]: value } as ProductOffer;
@@ -204,15 +210,60 @@ const ProductForm = () => {
     const newDisplays = [...offerPriceDisplays];
     newDisplays[index] = cleaned;
     setOfferPriceDisplays(newDisplays);
-    updateOffer(index, 'price', parsePriceInput(cleaned));
+    const parsedPrice = parsePriceInput(cleaned);
+    setOffers((prev) => {
+      const next = [...prev];
+      const current = next[index];
+      const orig = current?.original_price;
+      const autoDiscount =
+        orig && orig > parsedPrice && parsedPrice > 0
+          ? Math.round(((orig - parsedPrice) / orig) * 100)
+          : current?.discount_percent;
+      next[index] = { ...current, price: parsedPrice, discount_percent: autoDiscount };
+      return next;
+    });
   };
 
   // Format offer price on blur
   const handleOfferPriceBlur = (index: number) => {
-    if (offers[index].price > 0) {
+    if (offers[index]?.price > 0) {
       const newDisplays = [...offerPriceDisplays];
       newDisplays[index] = formatPriceInput(offers[index].price);
       setOfferPriceDisplays(newDisplays);
+    }
+  };
+
+  // Handle offer original price change
+  const handleOfferOriginalPriceChange = (index: number, value: string) => {
+    const cleaned = value.replace(/[^\d,]/g, '');
+    const newDisplays = [...offerOriginalPriceDisplays];
+    newDisplays[index] = cleaned;
+    setOfferOriginalPriceDisplays(newDisplays);
+    const parsedOriginal = cleaned ? parsePriceInput(cleaned) : undefined;
+    setOffers((prev) => {
+      const next = [...prev];
+      const current = next[index];
+      const price = current?.price ?? 0;
+      const autoDiscount =
+        parsedOriginal && parsedOriginal > price && price > 0
+          ? Math.round(((parsedOriginal - price) / parsedOriginal) * 100)
+          : undefined;
+      next[index] = {
+        ...current,
+        original_price: parsedOriginal,
+        discount_percent: autoDiscount,
+      };
+      return next;
+    });
+  };
+
+  // Format offer original price on blur
+  const handleOfferOriginalPriceBlur = (index: number) => {
+    const orig = offers[index]?.original_price;
+    if (orig && orig > 0) {
+      const newDisplays = [...offerOriginalPriceDisplays];
+      newDisplays[index] = formatPriceInput(orig);
+      setOfferOriginalPriceDisplays(newDisplays);
     }
   };
 
@@ -374,6 +425,30 @@ const ProductForm = () => {
         }
       }
 
+      // If multiple offers, sync base price, original_price, and discount_percent from the cheapest offer
+      // so the storefront cards show the crossed-out price and discount badge too!
+      let basePrice = formData.price;
+      let baseOriginalPrice: number | null = formData.original_price || null;
+      let baseDiscountPercent: number | null = formData.discount_percent || null;
+
+      if (formData.has_multiple_offers && syncedOffers.length > 0) {
+        const cheapestOffer = syncedOffers.reduce((min, o) => (o.price < min.price ? o : min), syncedOffers[0]);
+        basePrice = cheapestOffer.price;
+        baseOriginalPrice =
+          cheapestOffer.original_price && cheapestOffer.original_price > cheapestOffer.price
+            ? cheapestOffer.original_price
+            : null;
+        if (cheapestOffer.discount_percent && cheapestOffer.discount_percent > 0) {
+          baseDiscountPercent = cheapestOffer.discount_percent;
+        } else if (baseOriginalPrice && basePrice > 0) {
+          baseDiscountPercent = Math.round(((baseOriginalPrice - basePrice) / baseOriginalPrice) * 100);
+        } else {
+          baseDiscountPercent = null;
+        }
+      } else if (baseOriginalPrice && baseOriginalPrice > basePrice && basePrice > 0 && !baseDiscountPercent) {
+        baseDiscountPercent = Math.round(((baseOriginalPrice - basePrice) / baseOriginalPrice) * 100);
+      }
+
       const productData = {
         ...formData,
         image_url: imageUrl,
@@ -385,10 +460,9 @@ const ProductForm = () => {
         stock: syncedStock,
         offers: formData.has_multiple_offers ? syncedOffers : [],
         auto_chat_message: formData.auto_chat_message || null,
-        // If multiple offers, use the lowest price as the base price
-        price: formData.has_multiple_offers && syncedOffers.length > 0 
-          ? Math.min(...syncedOffers.map(o => o.price)) 
-          : formData.price,
+        price: basePrice,
+        original_price: baseOriginalPrice as any,
+        discount_percent: baseDiscountPercent as any,
       };
 
       if (isEditing && id) {
@@ -910,8 +984,8 @@ const ProductForm = () => {
                     </Button>
                   </div>
                   
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div className="md:col-span-1">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
                       <Label>Nome da Oferta *</Label>
                       <Input
                         value={offer.name}
@@ -920,6 +994,19 @@ const ProductForm = () => {
                         className="bg-background mt-1"
                       />
                     </div>
+                    <div>
+                      <Label>Estoque (automático)</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        value={offer.stock}
+                        readOnly
+                        className="bg-background mt-1 opacity-60 cursor-not-allowed"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
                       <Label>Preço (R$) *</Label>
                       <Input
@@ -933,13 +1020,33 @@ const ProductForm = () => {
                       />
                     </div>
                     <div>
-                      <Label>Estoque (automático)</Label>
+                      <Label>Preço Original (R$)</Label>
+                      <Input
+                        type="text"
+                        inputMode="decimal"
+                        value={offerOriginalPriceDisplays[index] || ''}
+                        onChange={(e) => handleOfferOriginalPriceChange(index, e.target.value)}
+                        onBlur={() => handleOfferOriginalPriceBlur(index)}
+                        placeholder="Ex: 20,00"
+                        className="bg-background mt-1"
+                      />
+                    </div>
+                    <div>
+                      <Label>Desconto (%)</Label>
                       <Input
                         type="number"
                         min="0"
-                        value={offer.stock}
-                        readOnly
-                        className="bg-background mt-1 opacity-60 cursor-not-allowed"
+                        max="100"
+                        value={offer.discount_percent || ''}
+                        onChange={(e) =>
+                          updateOffer(
+                            index,
+                            'discount_percent',
+                            e.target.value ? Math.min(100, Math.max(0, parseInt(e.target.value, 10))) : undefined
+                          )
+                        }
+                        placeholder="Ex: 75"
+                        className="bg-background mt-1"
                       />
                     </div>
                   </div>

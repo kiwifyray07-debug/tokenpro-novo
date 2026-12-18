@@ -6,6 +6,8 @@ import { useAuth } from './useAuth';
 export interface ProductOffer {
   name: string;
   price: number;
+  original_price?: number;
+  discount_percent?: number;
   stock: number;
   auto_chat_message?: string;
   use_custom_description?: boolean;

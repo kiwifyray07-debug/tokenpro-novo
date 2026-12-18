@@ -32,6 +32,14 @@ const ProductCard = ({ product }: ProductCardProps) => {
     return price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   };
 
+  const hasOriginalPrice = Boolean(product.originalPrice && product.originalPrice > product.price);
+  const computedDiscountPercent =
+    product.discountPercent && product.discountPercent > 0
+      ? product.discountPercent
+      : hasOriginalPrice && product.originalPrice
+        ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
+        : 0;
+
   return (
     <article
       role="button"
@@ -80,9 +88,9 @@ const ProductCard = ({ product }: ProductCardProps) => {
         )}
 
         {/* Discount Pill */}
-        {product.discountPercent && product.discountPercent > 0 && !isSoldOut && (
+        {computedDiscountPercent > 0 && !isSoldOut && (
           <div className="absolute top-2.5 right-2.5 rounded-full bg-primary text-primary-foreground px-2 py-0.5 text-[10px] sm:text-[11px] font-display font-bold shadow-lg">
-            -{product.discountPercent}%
+            -{computedDiscountPercent}%
           </div>
         )}
       </div>
@@ -97,11 +105,16 @@ const ProductCard = ({ product }: ProductCardProps) => {
 
           {/* Price Hierarchy */}
           <div className="pt-0.5 space-y-0.5">
-            {product.originalPrice ? (
+            {hasOriginalPrice && product.originalPrice ? (
               <div className="flex items-center gap-1.5">
                 <span className="text-muted-foreground line-through text-xs">
                   {formatPrice(product.originalPrice)}
                 </span>
+                {computedDiscountPercent > 0 && (
+                  <span className="text-[10px] font-display font-bold px-1.5 py-0.2 rounded bg-primary/15 text-emerald-300 border border-primary/30">
+                    -{computedDiscountPercent}%
+                  </span>
+                )}
               </div>
             ) : (
               <span className="block text-[11px] uppercase tracking-wider text-muted-foreground/80 font-medium">
