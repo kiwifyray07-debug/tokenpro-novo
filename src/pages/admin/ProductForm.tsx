@@ -345,7 +345,7 @@ const ProductForm = () => {
   return (
     <main className="container py-8 animate-fade-in max-w-3xl">
       <div className="flex items-center gap-4 mb-8">
-        <Button variant="ghost" size="icon" onClick={() => navigate('/admin/products')}>
+        <Button type="button" variant="ghost" size="icon" onClick={() => navigate('/admin/products')}>
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <div>
@@ -638,11 +638,15 @@ const ProductForm = () => {
               setFormData(prev => {
                 // Only auto-activate sold out if stock DROPS to 0 (not if it was already zero)
                 const shouldAutoActivate = count === 0 && prev.stock > 0;
+                const nextSoldOut = shouldAutoActivate ? true : prev.is_sold_out;
+                if (prev.stock === count && prev.is_sold_out === nextSoldOut) {
+                  return prev;
+                }
                 return { 
                   ...prev, 
                   stock: count,
                   // Only activate automatically, never deactivate
-                  is_sold_out: shouldAutoActivate ? true : prev.is_sold_out
+                  is_sold_out: nextSoldOut
                 };
               });
             }}
@@ -718,13 +722,16 @@ const ProductForm = () => {
                         if (!isProductLoaded) return;
                         
                         setOffers((prev) => {
+                          if (!prev[index] || prev[index].stock === count) {
+                            return prev;
+                          }
                           const wasAllZero = prev.every((o) => (o.stock ?? 0) === 0);
                           const next = prev.map((o, i) => (i === index ? { ...o, stock: count } : o));
                           const allZero = next.every((o) => (o.stock ?? 0) === 0);
 
                           // Only auto-activate when ALL become zero, never auto-deactivate
                           if (allZero && !wasAllZero) {
-                            setFormData((p) => ({ ...p, is_sold_out: true }));
+                            setFormData((p) => (p.is_sold_out ? p : { ...p, is_sold_out: true }));
                           }
                           return next;
                         });

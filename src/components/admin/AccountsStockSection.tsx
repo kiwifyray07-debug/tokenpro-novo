@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Package, Plus, Trash2, ChevronDown, ChevronUp, Pencil, Copy } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -33,16 +33,20 @@ export default function AccountsStockSection({ productId, offerName, isNewProduc
   const deleteAccount = useDeleteAccount();
   const updateAccount = useUpdateAccount();
 
-  // Notify parent when accounts change
+  // Keep latest callback in a ref so inline parent callbacks never cause an infinite render loop
+  const onStockChangeRef = useRef(onStockChange);
+  onStockChangeRef.current = onStockChange;
+
+  // Notify parent when accounts count actually changes
   useEffect(() => {
     // Important: don't emit while loading.
     // During the initial render, `accounts` is empty (length 0) until the query resolves.
     // Emitting 0 causes parent screens (e.g., ProductForm multi-offers) to think stock hit 0
     // and auto-activate "Estoque Esgotado".
-    if (onStockChange && !isNewProduct && !isLoading) {
-      onStockChange(accounts.length);
+    if (onStockChangeRef.current && !isNewProduct && !isLoading) {
+      onStockChangeRef.current(accounts.length);
     }
-  }, [accounts.length, onStockChange, isNewProduct, isLoading]);
+  }, [accounts.length, isNewProduct, isLoading]);
 
   const handleAddAccount = async () => {
     if (!newAccountContent.trim() || !user) return;
