@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { ShieldCheck, Loader2, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,15 +21,19 @@ export default function AdminMfaGuard({ children }: AdminMfaGuardProps) {
   const [factorId, setFactorId] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [verifying, setVerifying] = useState(false);
+  // Once the first check finishes, later re-checks (token refresh on tab focus)
+  // run silently so the admin page/form is NEVER unmounted and nothing is lost.
+  const hasCheckedOnceRef = useRef(false);
+  const userId = user?.id ?? null;
 
   const checkAal = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
       setNeedsMfa(false);
       setChecking(false);
       return;
     }
 
-    setChecking(true);
+    if (!hasCheckedOnceRef.current) setChecking(true);
     try {
       const { data: aalData, error: aalError } =
         await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -51,9 +55,10 @@ export default function AdminMfaGuard({ children }: AdminMfaGuardProps) {
       console.error('Error checking MFA assurance level:', err);
       setNeedsMfa(false);
     } finally {
+      hasCheckedOnceRef.current = true;
       setChecking(false);
     }
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
     if (!authLoading) {
@@ -89,7 +94,7 @@ export default function AdminMfaGuard({ children }: AdminMfaGuardProps) {
     }
   };
 
-  if (authLoading || checking) {
+  if ((authLoading || checking) && !hasCheckedOnceRef.current) {
     return (
       <div className="container py-20 flex flex-col items-center justify-center gap-3 text-muted-foreground">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />

@@ -193,7 +193,9 @@ export const useProduct = (id: string) => {
       if (!data) throw new Error('Product not found');
       return transformProduct(data);
     },
-    enabled: !!id
+    enabled: !!id,
+    // Don't refetch when switching browser tabs — avoids overwriting in-progress edits
+    refetchOnWindowFocus: false,
   });
 };
 

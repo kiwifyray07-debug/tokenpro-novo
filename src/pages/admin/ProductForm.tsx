@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useProduct, useCreateProduct, useUpdateProduct, uploadProductImage, ProductInput, ProductOffer } from '@/hooks/useProducts';
 import { useAuth } from '@/hooks/useAuth';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import CouponsSection from '@/components/admin/CouponsSection';
@@ -84,8 +84,14 @@ const ProductForm = () => {
     }
   }, [isAdmin, authLoading, user, navigate]);
 
+  const initializedProductIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (isEditing && existingProduct) {
+      // Only hydrate the form ONCE per product — never overwrite in-progress edits
+      if (initializedProductIdRef.current === existingProduct.id) return;
+      initializedProductIdRef.current = existingProduct.id;
+
       const initialGallery =
         existingProduct.gallery_images && existingProduct.gallery_images.length > 0
           ? existingProduct.gallery_images
