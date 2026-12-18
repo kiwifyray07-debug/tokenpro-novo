@@ -2,6 +2,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ShoppingCart,
   Zap,
+  ChevronLeft,
   ChevronRight,
   AlertTriangle,
   ShieldCheck,
@@ -30,10 +31,39 @@ const ProductDetails = () => {
   const { addToCart } = useCart();
   const [selectedOfferIndex, setSelectedOfferIndex] = useState<number | null>(null);
   const [quantity, setQuantity] = useState(1);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [isCarouselHovered, setIsCarouselHovered] = useState(false);
 
   const { data: product, isLoading, error } = useProduct(id || '');
   const { data: allProducts } = useProducts();
   const { data: categories = [] } = useCategories();
+
+  const galleryImages = useMemo(() => {
+    if (!product) return [];
+    const list = Array.isArray(product.gallery_images)
+      ? product.gallery_images.filter((url) => typeof url === 'string' && url.trim().length > 0)
+      : [];
+    if (list.length > 0) return list;
+    return product.image_url ? [product.image_url] : [];
+  }, [product]);
+
+  // Reset carousel index when navigating to another product
+  useEffect(() => {
+    setActiveImageIndex(0);
+    setSelectedOfferIndex(null);
+  }, [id]);
+
+  // Autoplay carousel if configured and more than 1 image
+  useEffect(() => {
+    if (!product?.carousel_autoplay || galleryImages.length <= 1 || isCarouselHovered) {
+      return;
+    }
+    const intervalMs = Math.max(1, Number(product.carousel_interval_seconds) || 5) * 1000;
+    const timer = window.setInterval(() => {
+      setActiveImageIndex((prev) => (prev + 1) % galleryImages.length);
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [product?.carousel_autoplay, product?.carousel_interval_seconds, galleryImages.length, isCarouselHovered]);
 
   const similarProducts = allProducts?.filter((p) => p.id !== id).slice(0, 4) || [];
 
@@ -104,6 +134,24 @@ const ProductDetails = () => {
 
   const isSoldOut = product.is_sold_out === true;
   const selectedOffer = selectedOfferIndex !== null ? offers[selectedOfferIndex] : null;
+  const hasCustomOfferDescription = Boolean(
+    selectedOffer?.use_custom_description && selectedOffer.description?.trim()
+  );
+  const activeDescription = hasCustomOfferDescription
+    ? selectedOffer!.description!
+    : product.full_description || product.description || '';
+  const activeImageUrl =
+    galleryImages[activeImageIndex] || galleryImages[0] || product.image_url || '/placeholder.svg';
+
+  const handlePrevImage = () => {
+    if (galleryImages.length <= 1) return;
+    setActiveImageIndex((prev) => (prev - 1 + galleryImages.length) % galleryImages.length);
+  };
+
+  const handleNextImage = () => {
+    if (galleryImages.length <= 1) return;
+    setActiveImageIndex((prev) => (prev + 1) % galleryImages.length);
+  };
 
   const currentPrice = selectedOffer
     ? Number((selectedOffer as any)?.price ?? 0)
@@ -167,15 +215,15 @@ const ProductDetails = () => {
   return (
     <main className="relative min-h-screen pb-14 animate-fade-in">
       {/* Ambient Blurred Artwork Backdrop (Black Water signature polish) */}
-      {product.image_url && (
+      {(activeImageUrl && activeImageUrl !== '/placeholder.svg') && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-[420px] overflow-hidden opacity-25"
         >
           <img
-            src={product.image_url}
+            src={activeImageUrl}
             alt=""
-            className="w-full h-full object-cover blur-[90px] scale-125"
+            className="w-full h-full object-cover blur-[90px] scale-125 transition-all duration-500"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-background/40 via-background/80 to-background" />
         </div>
@@ -211,13 +259,18 @@ const ProductDetails = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* LEFT COLUMN */}
           <div className="lg:col-span-7 space-y-6">
-            {/* 16:9 Framed Product Cover */}
-            <div className="vault-card p-2.5 sm:p-3 overflow-hidden">
-              <div className="relative product-image w-full rounded-xl overflow-hidden bg-black/60 border border-white/[0.08]">
+            {/* 16:9 Framed Product Cover & Carousel */}
+            <div
+              className="vault-card p-2.5 sm:p-3 overflow-hidden space-y-2.5"
+              onMouseEnter={() => setIsCarouselHovered(true)}
+              onMouseLeave={() => setIsCarouselHovered(false)}
+            >
+              <div className="relative product-image w-full rounded-xl overflow-hidden bg-black/60 border border-white/[0.08] group">
                 <img
-                  src={product.image_url || '/placeholder.svg'}
-                  alt={product.name}
-                  className={`h-full w-full object-cover ${
+                  key={activeImageUrl}
+                  src={activeImageUrl}
+                  alt={`${product.name}${galleryImages.length > 1 ? ` - Foto ${activeImageIndex + 1}` : ''}`}
+                  className={`h-full w-full object-cover transition-opacity duration-300 ${
                     isSoldOut ? 'blur-[4px] grayscale-[40%] opacity-60' : ''
                   }`}
                 />
@@ -237,7 +290,60 @@ const ProductDetails = () => {
                     <span>Entrega Automática 24h</span>
                   </div>
                 )}
+
+                {/* Carousel Prev/Next Controls & Counter */}
+                {galleryImages.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handlePrevImage}
+                      aria-label="Foto anterior"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/65 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center backdrop-blur-md transition-all opacity-90 sm:opacity-75 sm:group-hover:opacity-100 shadow-lg"
+                    >
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextImage}
+                      aria-label="Próxima foto"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/65 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center backdrop-blur-md transition-all opacity-90 sm:opacity-75 sm:group-hover:opacity-100 shadow-lg"
+                    >
+                      <ChevronRight className="h-5 w-5" />
+                    </button>
+                    <div className="absolute bottom-3 right-3 rounded-full bg-black/75 backdrop-blur-md border border-white/15 px-2.5 py-0.5 text-xs font-semibold text-white tabular-nums shadow">
+                      {activeImageIndex + 1}/{galleryImages.length}
+                    </div>
+                  </>
+                )}
               </div>
+
+              {/* Thumbnail Strip */}
+              {galleryImages.length > 1 && (
+                <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                  {galleryImages.map((imgUrl, idx) => {
+                    const isActive = idx === activeImageIndex;
+                    return (
+                      <button
+                        key={`${imgUrl}-${idx}`}
+                        type="button"
+                        onClick={() => setActiveImageIndex(idx)}
+                        aria-label={`Ver foto ${idx + 1}`}
+                        className={`relative aspect-video rounded-lg overflow-hidden border-2 transition-all bg-black/50 ${
+                          isActive
+                            ? 'border-primary ring-2 ring-primary/30 opacity-100'
+                            : 'border-white/10 opacity-60 hover:opacity-95 hover:border-white/30'
+                        }`}
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`Miniatura ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Mobile Buy Box appears right below cover on small screens; desktop shows in right column */}
@@ -283,23 +389,34 @@ const ProductDetails = () => {
             </div>
 
             {/* Description & Video */}
-            {(product.full_description || product.description || youtubeId) && (
+            {(activeDescription || youtubeId) && (
               <div className="vault-card p-5 sm:p-6 space-y-4">
-                <div>
-                  <span className="text-[11px] font-display font-bold uppercase tracking-[0.16em] text-primary">
-                    Detalhes do Produto
-                  </span>
-                  <h2 className="font-display text-lg font-bold mt-0.5">
-                    Sobre este produto
-                  </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-display font-bold uppercase tracking-[0.16em] text-primary">
+                      Detalhes do Produto
+                    </span>
+                    <h2 className="font-display text-lg font-bold mt-0.5">
+                      Sobre este produto
+                    </h2>
+                  </div>
+                  {hasCustomOfferDescription && selectedOffer?.name && (
+                    <Badge
+                      variant="outline"
+                      className="bg-primary/10 text-primary border-primary/30 text-xs font-medium"
+                    >
+                      Oferta: {selectedOffer.name}
+                    </Badge>
+                  )}
                 </div>
 
-                {(product.full_description || product.description) && (
+                {activeDescription && (
                   <div
-                    className="text-sm text-foreground/90 leading-relaxed"
+                    key={selectedOfferIndex ?? 'default'}
+                    className="text-sm text-foreground/90 leading-relaxed animate-fade-in"
                     style={{ whiteSpace: 'pre-wrap' }}
                   >
-                    {product.full_description || product.description}
+                    {activeDescription}
                   </div>
                 )}
 

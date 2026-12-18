@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Upload, X, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Upload, X, Plus, Trash2, Star, ChevronLeft, ChevronRight, Images, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -37,6 +37,9 @@ const ProductForm = () => {
     original_price: undefined,
     discount_percent: undefined,
     image_url: '',
+    gallery_images: [],
+    carousel_autoplay: false,
+    carousel_interval_seconds: 5,
     video_url: '',
     category: 'outros',
     stock: 0,
@@ -50,8 +53,12 @@ const ProductForm = () => {
   // Track if product data was loaded from DB (to prevent race conditions with stock callback)
   const [isProductLoaded, setIsProductLoaded] = useState(false);
   
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string>('');
+  interface GalleryItem {
+    id: string;
+    url: string;
+    file?: File;
+  }
+  const [galleryItems, setGalleryItems] = useState<GalleryItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [cropModalOpen, setCropModalOpen] = useState(false);
   const [rawImageSrc, setRawImageSrc] = useState<string>('');
@@ -78,13 +85,23 @@ const ProductForm = () => {
 
   useEffect(() => {
     if (isEditing && existingProduct) {
+      const initialGallery =
+        existingProduct.gallery_images && existingProduct.gallery_images.length > 0
+          ? existingProduct.gallery_images
+          : existingProduct.image_url
+            ? [existingProduct.image_url]
+            : [];
+
       setFormData({
         name: existingProduct.name,
         description: existingProduct.full_description || existingProduct.description || '',
         price: existingProduct.price,
         original_price: existingProduct.original_price || undefined,
         discount_percent: existingProduct.discount_percent || undefined,
-        image_url: existingProduct.image_url || '',
+        image_url: existingProduct.image_url || initialGallery[0] || '',
+        gallery_images: initialGallery,
+        carousel_autoplay: existingProduct.carousel_autoplay ?? false,
+        carousel_interval_seconds: existingProduct.carousel_interval_seconds ?? 5,
         video_url: existingProduct.video_url || '',
         category: existingProduct.category,
         stock: existingProduct.stock,
@@ -105,9 +122,12 @@ const ProductForm = () => {
         setOriginalPriceDisplay(formatPriceInput(existingProduct.original_price));
       }
       
-      if (existingProduct.image_url) {
-        setImagePreview(existingProduct.image_url);
-      }
+      setGalleryItems(
+        initialGallery.map((url, idx) => ({
+          id: `existing-${idx}-${url.slice(-12)}`,
+          url,
+        }))
+      );
       
       // Set offers
       const existingOffers = existingProduct.offers || [];
@@ -170,7 +190,7 @@ const ProductForm = () => {
   };
 
   // Update offer
-  const updateOffer = (index: number, field: keyof ProductOffer, value: string | number) => {
+  const updateOffer = (index: number, field: keyof ProductOffer, value: string | number | boolean) => {
     setOffers((prev) => {
       const next = [...prev];
       next[index] = { ...next[index], [field]: value } as ProductOffer;
@@ -223,16 +243,49 @@ const ProductForm = () => {
   };
 
   const handleCropComplete = (croppedBlob: Blob) => {
-    const file = new File([croppedBlob], 'cropped-image.jpg', { type: 'image/jpeg' });
-    setImageFile(file);
+    const file = new File([croppedBlob], `cropped-image-${Date.now()}.jpg`, { type: 'image/jpeg' });
     const previewUrl = URL.createObjectURL(croppedBlob);
-    setImagePreview(previewUrl);
+    setGalleryItems((prev) => [
+      ...prev,
+      {
+        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        url: previewUrl,
+        file,
+      },
+    ]);
   };
 
-  const removeImage = () => {
-    setImageFile(null);
-    setImagePreview('');
-    setFormData(prev => ({ ...prev, image_url: '' }));
+  const removeGalleryImage = (index: number) => {
+    setGalleryItems((prev) => {
+      const target = prev[index];
+      if (target?.file && target.url.startsWith('blob:')) {
+        URL.revokeObjectURL(target.url);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
+  };
+
+  const setAsFirstImage = (index: number) => {
+    if (index <= 0) return;
+    setGalleryItems((prev) => {
+      const next = [...prev];
+      const [selected] = next.splice(index, 1);
+      next.unshift(selected);
+      return next;
+    });
+    toast.success('Foto definida como capa (1ª foto)');
+  };
+
+  const moveGalleryImage = (index: number, direction: -1 | 1) => {
+    setGalleryItems((prev) => {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= prev.length) return prev;
+      const next = [...prev];
+      const temp = next[index];
+      next[index] = next[targetIndex];
+      next[targetIndex] = temp;
+      return next;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -264,11 +317,16 @@ const ProductForm = () => {
     setIsUploading(true);
     
     try {
-      let imageUrl = formData.image_url;
-      
-      if (imageFile) {
-        imageUrl = await uploadProductImage(imageFile);
+      const uploadedGalleryUrls: string[] = [];
+      for (const item of galleryItems) {
+        if (item.file) {
+          const uploadedUrl = await uploadProductImage(item.file);
+          uploadedGalleryUrls.push(uploadedUrl);
+        } else if (item.url) {
+          uploadedGalleryUrls.push(item.url);
+        }
       }
+      const imageUrl = uploadedGalleryUrls[0] || null;
 
       // Fonte da verdade do "estoque automático": contagem real de contas disponíveis.
       // Isso garante que a vitrine reflita o estoque mesmo que o estado local ainda não tenha atualizado.
@@ -318,7 +376,10 @@ const ProductForm = () => {
 
       const productData = {
         ...formData,
-        image_url: imageUrl || null,
+        image_url: imageUrl,
+        gallery_images: uploadedGalleryUrls,
+        carousel_autoplay: Boolean(formData.carousel_autoplay),
+        carousel_interval_seconds: Math.min(60, Math.max(1, Number(formData.carousel_interval_seconds) || 5)),
         full_description: formData.description,
         has_multiple_offers: formData.has_multiple_offers,
         stock: syncedStock,
@@ -361,38 +422,129 @@ const ProductForm = () => {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Image Upload */}
+        {/* Image Gallery / Carousel Upload */}
         <Card className="bg-card border-border">
           <CardHeader>
-            <CardTitle className="text-lg">Imagem do Produto</CardTitle>
-            <p className="text-sm text-muted-foreground">Tamanho recomendado: 1600x900 pixels (16:9 retangular)</p>
-          </CardHeader>
-          <CardContent>
-            {imagePreview ? (
-              <div className="relative w-full max-w-xl">
-                <img
-                  src={imagePreview}
-                  alt="Preview"
-                  className="w-full product-image object-cover rounded-lg"
-                />
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="icon"
-                  className="absolute top-2 right-2"
-                  onClick={removeImage}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Images className="h-5 w-5 text-primary" />
+                  Fotos e Carrossel do Produto
+                </CardTitle>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Adicione uma ou mais fotos (1600×900 • 16:9). A 1ª foto é usada como capa na vitrine.
+                </p>
               </div>
-            ) : (
-              <label className="flex flex-col items-center justify-center w-full max-w-xl product-image border-2 border-dashed border-border rounded-lg cursor-pointer hover:border-primary/50 transition-colors">
-                <Upload className="h-8 w-8 text-muted-foreground mb-2" />
-                <span className="text-sm text-muted-foreground">
-                  Clique para fazer upload
+              {galleryItems.length > 0 && (
+                <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-primary/15 text-primary border border-primary/30 shrink-0">
+                  {galleryItems.length} {galleryItems.length === 1 ? 'foto' : 'fotos'}
                 </span>
-                <span className="text-xs text-muted-foreground mt-1">
-                  1600 x 900 pixels (16:9)
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {/* Gallery Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {galleryItems.map((item, idx) => (
+                <div
+                  key={item.id}
+                  className={`group relative rounded-xl overflow-hidden border bg-secondary/40 transition-all ${
+                    idx === 0
+                      ? 'border-primary/70 ring-2 ring-primary/25'
+                      : 'border-border hover:border-primary/40'
+                  }`}
+                >
+                  <div className="relative aspect-video w-full overflow-hidden bg-black/40">
+                    <img
+                      src={item.url}
+                      alt={`Foto ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+
+                    {/* Position / Cover Badge */}
+                    <div className="absolute top-2 left-2 flex items-center gap-1.5">
+                      {idx === 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-primary text-primary-foreground shadow">
+                          <Star className="h-3 w-3 fill-current" />
+                          1ª Foto (Capa)
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-black/75 text-white border border-white/15">
+                          Foto #{idx + 1}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Remove Button */}
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="icon"
+                      className="absolute top-2 right-2 h-7 w-7 shadow"
+                      onClick={() => removeGalleryImage(idx)}
+                      title="Remover foto"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+
+                  {/* Controls Bar */}
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 bg-background/80 border-t border-border/60">
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        disabled={idx === 0}
+                        onClick={() => moveGalleryImage(idx, -1)}
+                        title="Mover para a esquerda"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        disabled={idx === galleryItems.length - 1}
+                        onClick={() => moveGalleryImage(idx, 1)}
+                        title="Mover para a direita"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </Button>
+                    </div>
+
+                    {idx > 0 ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs px-2.5 gap-1"
+                        onClick={() => setAsFirstImage(idx)}
+                      >
+                        <Star className="h-3 w-3" />
+                        Definir como 1ª
+                      </Button>
+                    ) : (
+                      <span className="text-[11px] text-primary font-medium pr-1">
+                        Capa principal
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {/* Add Photo Tile */}
+              <label className="flex flex-col items-center justify-center aspect-video border-2 border-dashed border-border rounded-xl cursor-pointer hover:border-primary/60 hover:bg-primary/[0.03] transition-colors p-4 text-center">
+                <div className="h-10 w-10 rounded-full bg-primary/10 border border-primary/25 flex items-center justify-center mb-2">
+                  <Upload className="h-5 w-5 text-primary" />
+                </div>
+                <span className="text-sm font-medium">
+                  {galleryItems.length === 0 ? 'Adicionar 1ª foto (Capa)' : 'Adicionar mais uma foto'}
+                </span>
+                <span className="text-xs text-muted-foreground mt-0.5">
+                  1600 × 900 pixels (16:9)
                 </span>
                 <input
                   type="file"
@@ -401,7 +553,73 @@ const ProductForm = () => {
                   className="hidden"
                 />
               </label>
-            )}
+            </div>
+
+            {/* Carousel Behavior Controls */}
+            <div className="rounded-xl border border-border bg-secondary/40 p-4 space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h4 className="text-sm font-semibold">Passar fotos automaticamente</h4>
+                  <p className="text-xs text-muted-foreground">
+                    {galleryItems.length > 1
+                      ? 'Alterna automaticamente entre as fotos do carrossel na página do produto.'
+                      : 'Adicione 2 ou mais fotos para ativar o carrossel na página do produto.'}
+                  </p>
+                </div>
+                <Switch
+                  checked={Boolean(formData.carousel_autoplay)}
+                  onCheckedChange={(checked) =>
+                    setFormData((prev) => ({ ...prev, carousel_autoplay: checked }))
+                  }
+                />
+              </div>
+
+              {formData.carousel_autoplay && (
+                <div className="pt-3 border-t border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <Label htmlFor="carousel_interval_seconds" className="text-sm font-medium">
+                      Intervalo entre fotos (segundos)
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      Tempo que cada imagem fica visível antes de avançar (1 a 60s)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1">
+                      {[3, 5, 8, 10].map((sec) => (
+                        <Button
+                          key={sec}
+                          type="button"
+                          size="sm"
+                          variant={formData.carousel_interval_seconds === sec ? 'default' : 'outline'}
+                          className="h-8 px-2.5 text-xs"
+                          onClick={() =>
+                            setFormData((prev) => ({ ...prev, carousel_interval_seconds: sec }))
+                          }
+                        >
+                          {sec}s
+                        </Button>
+                      ))}
+                    </div>
+                    <Input
+                      id="carousel_interval_seconds"
+                      type="number"
+                      min={1}
+                      max={60}
+                      value={formData.carousel_interval_seconds ?? 5}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        setFormData((prev) => ({
+                          ...prev,
+                          carousel_interval_seconds: isNaN(val) ? 5 : Math.min(60, Math.max(1, val)),
+                        }));
+                      }}
+                      className="w-20 h-8 bg-background text-center"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
             
             <ImageCropModal
               open={cropModalOpen}
@@ -724,6 +942,37 @@ const ProductForm = () => {
                         className="bg-background mt-1 opacity-60 cursor-not-allowed"
                       />
                     </div>
+                  </div>
+
+                  {/* Custom description toggle per offer */}
+                  <div className="rounded-lg border border-border/70 bg-background/50 p-3 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-primary shrink-0" />
+                        <div>
+                          <p className="text-xs font-semibold">Descrição diferente para esta oferta</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Quando o cliente escolher esta opção, a descrição abaixo substitui a descrição padrão do produto.
+                          </p>
+                        </div>
+                      </div>
+                      <Switch
+                        checked={Boolean(offer.use_custom_description)}
+                        onCheckedChange={(checked) =>
+                          updateOffer(index, 'use_custom_description', checked)
+                        }
+                      />
+                    </div>
+
+                    {offer.use_custom_description && (
+                      <Textarea
+                        value={offer.description || ''}
+                        onChange={(e) => updateOffer(index, 'description', e.target.value)}
+                        placeholder={`Descreva os detalhes específicos de "${offer.name || `Oferta ${index + 1}`}" (ex: duração, garantia, recursos incluídos)...`}
+                        className="bg-background min-h-[110px] text-sm whitespace-pre-wrap"
+                        rows={4}
+                      />
+                    )}
                   </div>
 
                   {/* Accounts Stock for this offer */}

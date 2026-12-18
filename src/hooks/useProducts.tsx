@@ -8,6 +8,8 @@ export interface ProductOffer {
   price: number;
   stock: number;
   auto_chat_message?: string;
+  use_custom_description?: boolean;
+  description?: string;
 }
 
 export interface ProductDB {
@@ -19,6 +21,9 @@ export interface ProductDB {
   original_price: number | null;
   discount_percent: number | null;
   image_url: string | null;
+  gallery_images: string[];
+  carousel_autoplay: boolean;
+  carousel_interval_seconds: number;
   video_url: string | null;
   category: string;
   badge: string | null;
@@ -46,6 +51,9 @@ export interface ProductInput {
   original_price?: number;
   discount_percent?: number;
   image_url?: string;
+  gallery_images?: string[];
+  carousel_autoplay?: boolean;
+  carousel_interval_seconds?: number;
   video_url?: string;
   category: string;
   badge?: string;
@@ -61,10 +69,24 @@ export interface ProductInput {
 }
 
 // Helper to transform DB data to our types
-const transformProduct = (data: any): ProductDB => ({
-  ...data,
-  offers: Array.isArray(data.offers) ? data.offers : [],
-});
+const transformProduct = (data: any): ProductDB => {
+  const rawGallery: string[] = Array.isArray(data.gallery_images)
+    ? data.gallery_images.filter((url: unknown) => typeof url === 'string' && url.trim().length > 0)
+    : [];
+  const gallery = rawGallery.length > 0
+    ? rawGallery
+    : data.image_url
+      ? [data.image_url]
+      : [];
+
+  return {
+    ...data,
+    offers: Array.isArray(data.offers) ? data.offers : [],
+    gallery_images: gallery,
+    carousel_autoplay: Boolean(data.carousel_autoplay),
+    carousel_interval_seconds: Number(data.carousel_interval_seconds) >= 1 ? Number(data.carousel_interval_seconds) : 5,
+  };
+};
 
 // Hook para buscar produtos de uma loja específica (por owner_id) - uso interno/admin
 export const useProductsByOwner = (ownerId: string | undefined) => {
